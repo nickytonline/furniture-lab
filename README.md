@@ -1,0 +1,55 @@
+# Flatpack lab — TIGERTASS
+
+A buildless collection of HTML-in-canvas experiments. The first is a small table named **TIGERTASS** (Swedish: tiger paw). Open `index.html` for the collection or `table.html` for the guide.
+
+## Run
+
+Open the HTML files directly in Google Chrome, or serve the folder:
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+
+Visit http://localhost:8765. There are no dependencies, external assets, build steps, or API keys.
+
+The native controls require Chrome's HTML-in-Canvas API, including nested drawable elements. Depending on the Chrome version, enable `chrome://flags/#canvas-draw-element` and relaunch. An explicit fallback message appears when the API is absent; the page then uses transformed HTML overlays. Native rendering uses `content="drawable"`, `drawable`, `drawElementImage()`, and the canvas `paint` event. Legacy `layoutsubtree` and returned-transform synchronization are retained where supported.
+
+## Try it
+
+1. Find **13 loose pieces**: one tabletop, four connector bolts, four legs, and four cam locks. Each piece carries its own real HTML checkbox. The legs, bolts, and cams are separate native fieldsets with legends.
+2. Watch the left packing list count the pieces. Its fixed table columns, reserved status space, and always-present buttons avoid a completion layout shift. Labels are never crossed out.
+3. Choose **Assemble legs** for automatic assembly, or **Assemble manually** to position the parts and tighten the cams yourself.
+4. Rotate the table with the slider or 45-degree buttons. In manual mode, choose a leg to face its joint, then click the slotted cam or the corresponding Turn cam button twice. Only the cam turns; the leg does not spin. Loosen all cams resets those joints.
+5. Hover or focus the furniture name to animate its English meaning. Click to keep the translation or use **Show Swedish** to restore the name. **Use Chrome translation** invokes Chrome's on-device Translator API; a language-pack download requires a click. The authored English meaning remains available when the API is absent or offline.
+
+Bolts are represented as full upright cylinders resting on the floor. Legs lie on their sides at an angle with visible end faces and beveled edges. Assembled bolts are concealed by the solid joints; the slotted cam faces sit flush with the leg surfaces. This is an illustrative cam-lock mechanism, not a product-specific assembly manual or physical simulation.
+
+Inventory and manual cam progress persist in localStorage. The animation does not automatically check off real-world completion steps. Reset is undoable. Reduced-motion settings skip spatial transitions.
+
+## Source
+
+- `index.html`: demo collection, ready for additional demos.
+- `table.html`: booklet, grouped native form controls, and packing list.
+- `scene.js`: furniture geometry, orbit camera, depth ordering, and HTML surface mapping.
+- `table.js`: checklist, preview, manual cam turns, persistence, and reset/undo.
+- `name.js`: animated Swedish/English name and Chrome Translator integration.
+- `tokens.css`, `styles.css`: shared plain CSS.
+
+## Verification
+
+```sh
+node --test tests/*.test.cjs
+```
+
+The dependency-free tests execute the actual controller and renderer through a small DOM/canvas harness. They cover independent part counts, manual/automatic assembly, camera rotation, storage, fixed completion controls, native fieldset markup, surface-control overlap and occlusion, framing through a full orbit, and Translator availability/download/failure behavior.
+
+Geometry-only renders were inspected separately to correct solid faces, upright bolts, hidden joints, and recessed cams. These are not Chrome screenshots. The development sandbox cannot launch Chrome, and the browser connector reports a closed target, so the latest native HTML hit testing and live page appearance still need a Chrome check. No automated browser QA pass is claimed.
+
+## References
+
+- [Original HTML-in-canvas form scenes](https://html-in-canvas.page/form-scenes/)
+- [Chrome HTML-in-Canvas 2D API](https://developer.chrome.com/docs/web-platform/html-in-canvas/2d)
+- [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api)
+- [Swedish Academy dictionary: tiger compounds](https://svenska.se/?activeTab=alla&exactMatch=true&q=tiger-barm)
+
+Independent experiment; not affiliated with IKEA.
