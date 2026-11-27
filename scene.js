@@ -104,7 +104,7 @@
         if(legs<.999) this.disk(p=>lt([p[0],p[1],110.1]),13,'hole');
         this.control(this.labels[5+i],lt,[-23,27.2,-80],[0,0,1],[1,0,0],124,46,this.showLabels,[0,27.2,0]);
         // The connector bolt starts flat on the floor and enters the tabletop.
-        const boltCenter=mix(floorPoint(-280+i*85,110,31),[cx,cz,198],bolts);
+        const boltCenter=mix(floorPoint(-280+i*85,140,31),[cx,cz,198],bolts);
         const bt=transform(boltCenter);
         this.partKind="bolt";
         if (legs < .999) {
@@ -118,7 +118,7 @@
         this.control(this.labels[1+i],bt,[-10,-15,31.2],[1,0,0],[0,1,0],20,30,this.showLabels && bolts<.95,[0,0,31.2]);
         // Separate cam locks move from the floor into the transverse leg bore.
         const target=[cx,cz+sign*24,185];
-        const cc=mix(floorPoint(-280+i*85,210,3),target,cams);
+        const cc=mix(floorPoint(-280+i*85,240,3),target,cams);
         const angle=sign*Math.PI/2*cams;
         const ct=p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)];
         this.partKind="cam";
