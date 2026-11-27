@@ -1,6 +1,6 @@
 # Flatpack lab — TIGERTASS
 
-A buildless collection of HTML-in-canvas experiments. The first is a small table named **TIGERTASS** (Swedish: tiger paw). Open `index.html` for the collection or `table.html` for the guide.
+A buildless HTML-in-canvas furniture experiment: a small table named **TIGERTASS** (Swedish: tiger paw). Open `index.html` to build the table.
 
 ## Run
 
@@ -28,8 +28,8 @@ Every visit starts unchecked. Inventory and manual cam progress persist in local
 
 ## Source
 
-- `index.html`: demo collection, ready for additional demos.
-- `table.html`: booklet, grouped native form controls, and packing list.
+- `index.html`: furniture demo, booklet, grouped native form controls, and packing list.
+- `table.html`: redirect for older demo links.
 - `scene.js`: furniture geometry, orbit camera, depth ordering, and HTML surface mapping.
 - `table.js`: checklist, preview, manual cam turns, persistence, and reset/undo.
 - `name.js`: animated Swedish/English name and Chrome Translator integration.

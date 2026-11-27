@@ -8,7 +8,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 
 function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true } = {}) {
-  const ids = [...fs.readFileSync(path.join(root, 'table.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+  const ids = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
   let drawCalls = 0, lastMatrix = null, painting=false, now=0, nextFrame=0;
   const paintMutations=[], raf=new Map();
   const painted = [], geometry = [];
@@ -147,7 +147,7 @@ test('storage errors and unsupported canvas API keep checklist usable',()=>{
 });
 
 test('three hardware groups contain native legends and four independent checkboxes',()=>{
-  const html=fs.readFileSync(path.join(root,'table.html'),'utf8');
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   for(const name of ['legs','studs','cams']){
     const group=html.match(new RegExp(`<fieldset[^>]+id="${name}-group"[\\s\\S]*?</fieldset>`))[0];
     assert.match(group,/<legend[^>]*>[^<]+4 required/);assert.equal([...group.matchAll(new RegExp(`name="${name}"`,'g'))].length,4);

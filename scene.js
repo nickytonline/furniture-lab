@@ -305,5 +305,4 @@
     }
   }
   window.TableScene=TableScene;
-  const teaser=document.getElementById('teaser');if(teaser)new TableScene(teaser,{amount:1});
 })();
