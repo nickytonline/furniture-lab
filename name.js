@@ -1,8 +1,8 @@
 /* Chrome Translator API enhancement; the authored English meaning is the fallback. */
 (() => {
   const toggle=document.getElementById('name-toggle'); if(!toggle)return;
-  const english=document.getElementById('english-name'), restore=document.getElementById('restore-name');
-  const nativeButton=document.getElementById('use-translator'), status=document.getElementById('translation-status');
+  const english=document.getElementById('english-name');
+  const status=document.getElementById('translation-status');
   const options={sourceLanguage:'sv',targetLanguage:'en'};
   let hoverTimer=null;
   let pinned=false, hovering=false, focused=false, suppressed=false, availability='unavailable', pending=null, translator=null;
@@ -16,8 +16,7 @@
   async function useChrome(activated=false) {
     if(pending)return pending;
     if(!('Translator' in window)||availability==='unavailable')return;
-    if(availability!=='available'&&!activated){status.textContent='Use Chrome translation to download the language pack.';return;}
-    nativeButton.disabled=true;
+    if(availability!=='available'&&!activated){status.textContent='Click the title to download the translation language pack.';return;}
     status.textContent='Translating in Chrome…';
     pending=(async()=>{
       try {
@@ -27,7 +26,7 @@
         if(result)english.textContent=result.toLocaleUpperCase('en');
         availability='available';status.textContent='Translated on this device with Chrome.';
       } catch {status.textContent='Chrome is unavailable. Using the saved meaning.';}
-      finally {pending=null;nativeButton.disabled=false;display();}
+      finally {pending=null;display();}
     })();
     return pending;
   }
@@ -36,10 +35,8 @@
   toggle.addEventListener('focus',()=>{focused=true;suppressed=false;display();void useChrome();});
   toggle.addEventListener('blur',()=>{focused=false;display();});
   toggle.addEventListener('click',()=>{if(pinned){pinned=false;suppressed=true;}else{pinned=true;suppressed=false;void useChrome(true);}display();});
-  restore.addEventListener('click',()=>{clearTimeout(hoverTimer);pinned=false;suppressed=true;display();});
-  nativeButton.addEventListener('click',()=>{pinned=true;suppressed=false;display();void useChrome(true);});
   if('Translator' in window) {
-    window.Translator.availability(options).then(value=>{availability=value;nativeButton.disabled=value==='unavailable';if(value==='unavailable')status.textContent='Hover or focus to translate. Using the saved meaning.';}).catch(()=>{status.textContent='Hover or focus for the saved English meaning.';});
+    window.Translator.availability(options).then(value=>{availability=value;if(value==='unavailable')status.textContent='Hover or focus to translate. Using the saved meaning.';}).catch(()=>{status.textContent='Hover or focus for the saved English meaning.';});
   } else status.textContent='Hover or focus to translate. Using the saved meaning.';
   display();
 })();

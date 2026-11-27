@@ -51,8 +51,6 @@ footer a { text-decoration: none; font-weight: 700; }
 .name-english { opacity: 0; transform: rotateX(-80deg) translateY(8px); }
 [data-translated=true] .name-english { opacity: 1; transform: rotateX(0) translateY(0); }
 [data-translated=true] .name-swedish { opacity: 0; transform: rotateX(80deg) translateY(-8px); }
-.name-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.page-heading .translation-status { font-size: 11px; block-size: 5em; max-width: 62ch; overflow: auto; }
 .page-heading p:not(.eyebrow) { color: var(--color-muted); }
 .progress-summary { width: 190px; flex-shrink: 0; color: var(--color-muted); font-size: 13px; }
 progress { display: block; appearance: none; border: 0; height: 4px; width: 100%; margin-top: 12px; background: var(--color-rule); }
