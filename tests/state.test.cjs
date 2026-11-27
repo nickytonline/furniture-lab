@@ -7,13 +7,14 @@ const vm = require('node:vm');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 
-function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450 } = {}) {
+function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true } = {}) {
   const ids = [...fs.readFileSync(path.join(root, 'table.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
-  let drawCalls = 0, lastMatrix = null;
+  let drawCalls = 0, lastMatrix = null, painting=false, now=0, nextFrame=0;
+  const paintMutations=[], raf=new Map();
   const painted = [], geometry = [];
   function element(id) {
     const listeners = {};
-    return { id, checked: false, disabled: false, hidden: false, value: '', style: {}, dataset: {}, children: [],
+    const el = { id, checked: false, disabled: false, hidden: false, value: '', style: {}, dataset: {}, children: [],
       addEventListener(name, callback) { (listeners[name] ||= []).push(callback); },
       dispatch(name, props={}) { for (const callback of listeners[name] || []) callback({ target: this, ...props }); },
       querySelector(){return elements[this.id.replace('label-','part-')];},focus(){this.focused=true;},click(){this.checked=!this.checked;this.dispatch('change');},
@@ -22,6 +23,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
       getBoundingClientRect() { return { width, height, left:0, top:0 }; },
       scrollIntoView() {}, parentElement: { append() {} }
     };
+    return new Proxy(el,{set(target,key,value){if(painting&&['hidden','inert','textContent','innerHTML'].includes(key))paintMutations.push({id,key});target[key]=value;return true;}});
   }
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
   const steps = Array.from({ length: 4 }, (_, i) => Object.assign(element(`step-${i}`), { dataset: { step: String(i) } }));
@@ -35,14 +37,14 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     return target[name] || (() => {});
   } });
   elements.assembly.getContext = () => ctx;
-  if (native) elements.assembly.requestPaint = () => elements.assembly.dispatch('paint');
+  if (native) elements.assembly.requestPaint = () => {painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
   let stored = saved;
-  const context = { console, structuredClone, performance, window: null,
+  const context = { console, structuredClone, performance:{now:()=>now}, window: null,
     document: { getElementById: id => elements[id], querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
     getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
     ResizeObserver: class { observe() {} }, devicePixelRatio: 2,
     localStorage: { getItem() { if (blockedStorage) throw Error('blocked'); return stored; }, setItem(key, value) { if (blockedStorage) throw Error('blocked'); stored = value; } },
-    matchMedia: () => ({ matches: true, addEventListener() {} }), requestAnimationFrame: () => 1, cancelAnimationFrame() {}
+    matchMedia: () => ({ matches: reducedMotion, addEventListener() {} }), requestAnimationFrame: fn => {raf.set(++nextFrame,fn);return nextFrame;}, cancelAnimationFrame(id) {raf.delete(id);}
   };
   context.window = context;
   vm.createContext(context);
@@ -52,7 +54,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   function click(id) { assert.equal(elements[id].disabled, false); elements[id].dispatch('click'); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
   function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`)].forEach(id => check(id)); }
-  return { scene, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
+  return { scene, paintMutations, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`))];
@@ -189,9 +191,9 @@ test('mouse drag and canvas keyboard rotation synchronize the slider without sel
   canvas.dispatch('keydown',{key:'Home',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'0');
 });
 
-test('camera magnification stays constant through rotation and assembly',()=>{
-  const app=boot(),scene=new app.context.TableScene(app.elements.assembly);const scale=scene.scale;
-  for(const amount of [0,.2,.42,.55,.7,.8,.95,1])for(const angle of [0,30,90,135,180,270]){scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.scale,scale);}
+test('camera magnification stays constant throughout rotation at each assembly phase',()=>{
+  const app=boot(),scene=new app.context.TableScene(app.elements.assembly);
+  for(const amount of [0,.2,.42,.55,.7,.8,.95,1]){scene.setAmount(amount);const scale=scene.scale;for(const angle of [0,30,90,135,180,270]){scene.setRotation(angle);assert.equal(scene.scale,scale);}}
 });
 
 test('whole-piece picking finds visible surfaces of all thirteen floor parts',()=>{
@@ -233,7 +235,32 @@ test('focus follows the physical piece and completed groups draw their legend',(
   const app=boot();app.elements['label-leg-3'].dispatch('focusin');assert.equal(app.scene.focusedPart,7);
   app.elements['label-leg-3'].dispatch('focusout');assert.equal(app.scene.focusedPart,null);
   for(let i=1;i<=4;i++)app.check(`part-leg-${i}`);
-  assert.equal(app.elements['legs-legend'].hidden,false);assert.equal(app.elements['legs-legend'].textContent,'Legs · 4 / 4 found');
-  assert.equal(app.elements['studs-legend'].hidden,true);assert.equal(app.scene.found.leg,true);
-  app.check('part-leg-2',false);assert.equal(app.elements['legs-legend'].hidden,true);
+  assert.ok(app.painted.some(p=>p.id==='legs-legend'));assert.equal(app.elements['legs-legend'].textContent,'Legs · 4 / 4 found');
+  assert.ok(!app.painted.some(p=>p.id==='studs-legend'));assert.equal(app.scene.found.leg,true);
+  app.painted.length=0;app.check('part-leg-2',false);assert.ok(!app.painted.some(p=>p.id==='legs-legend'));
+});
+
+
+test('native paint keeps drawable snapshots stable and bolt labels above their own faces',()=>{
+  const app=boot(),scene=app.scene;
+  for(let frame=0;frame<=100;frame++){
+    scene.setAmount(frame/100);
+    for(const f of scene.faces.filter(f=>f.el&&f.kind==='bolt')){
+      assert.ok(!scene.faces.slice(scene.faces.indexOf(f)+1).some(later=>later.partIndex===f.partIndex&&!later.el),'bolt head geometry never overwrites its checkbox');
+    }
+  }
+  assert.deepEqual(app.paintMutations,[],'no drawable DOM changes occur during paint');
+});
+
+test('automatic tour tightens front pair, rotates, tightens back pair, then flips',()=>{
+  const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
+  app.tick(12500);assert.equal(app.scene.camTurns[2],1);assert.equal(app.scene.camTurns[0],0);
+  app.tick(14000);assert.equal(app.scene.camTurns[3],1);assert.equal(app.elements['rotation-range'].value,'0');
+  app.tick(14900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<.01);assert.equal(app.scene.camTurns[0],0);
+  app.tick(15800);assert.equal(app.elements['rotation-range'].value,'-180');assert.equal(app.scene.camTurns[1],0);
+  app.tick(17300);assert.equal(app.scene.camTurns[0],1);
+  app.tick(18800);assert.equal(app.scene.camTurns[1],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
+  app.tick(20050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
+  app.tick(21300);assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
+  assert.deepEqual(app.paintMutations,[]);
 });

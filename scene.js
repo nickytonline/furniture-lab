@@ -65,11 +65,24 @@
       this.canvas.width = Math.round(r.width * this.dpr); this.canvas.height = Math.round(r.height * this.dpr); this.requestDraw();
     }
     setAmount(a) { this.amount = clamp(a); this.requestDraw(); }
-    setFrame(a, turns) { this.amount=clamp(a); this.camTurns=turns.map(clamp); this.requestDraw(); }
+    setFrame(a, turns, degrees=null) { this.amount=clamp(a); this.camTurns=turns.map(clamp); if(degrees!==null)this.yaw=degrees*Math.PI/180; this.requestDraw(); }
     setFound(groups) { this.found=groups; this.requestDraw(); }
     setRotation(degrees) { this.yaw = degrees * Math.PI / 180; this.requestDraw(); }
     setCamTurns(turns) { this.camTurns = turns.map(clamp); this.requestDraw(); }
-    requestDraw() { if (this.native && this.labels.length) this.canvas.requestPaint(); else this.draw(); }
+    requestDraw() {
+      this.build();
+      const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
+      for(const el of [...this.labels,...this.camButtons]){
+        const shown=drawn.has(el);
+        if(this.native){
+          // Keep every snapshot alive. display:none inside paint invalidates it.
+          // Inert controls are neither tabbable nor interactive while occluded.
+          if(el.inert!==!shown)el.inert=!shown;
+          if(!shown&&typeof this.canvas.clearElementGeometry==='function')this.canvas.clearElementGeometry(el);
+        }else el.hidden=!shown;
+      }
+      if(this.native&&this.labels.length)this.canvas.requestPaint();else this.draw();
+    }
     raw(p) {
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw), x = p[0] * c - p[1] * s, z = p[0] * s + p[1] * c;
       return [(x - z) * .86, (x + z) * this.elevation - p[2], x + z + 2 * this.elevation * p[2]];
@@ -99,11 +112,12 @@
     }
     cylinder(t, radius, length, slot = null, threaded = false) {
       const ring = (h,r=radius) => Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,h]));
-      const bottom=ring(-length/2), top=ring(length/2);
-      for(let i=0;i<32;i++) this.face([bottom[i],bottom[(i+1)%32],top[(i+1)%32],top[i]], i<8?'metal-light':i<20?'metal':'metal-dark',false);
-      this.face(top,'metal-light'); this.face(bottom,'metal-dark');
+      const bottom=ring(-length/2), top=ring(length/2), zero=t([0,0,0]);
+      const normal=n=>t(n).map((v,i)=>v-zero[i]);
+      for(let i=0;i<32;i++) this.face([bottom[i],bottom[(i+1)%32],top[(i+1)%32],top[i]], i<8?'metal-light':i<20?'metal':'metal-dark',false,normal([Math.cos((i+.5)*Math.PI/16),Math.sin((i+.5)*Math.PI/16),0]));
+      this.face(top,'metal-light',true,normal([0,0,1])); this.face(bottom,'metal-dark',true,normal([0,0,-1]));
       if(threaded) for(let h=-length/2+3;h<length/2-3;h+=6) {
-        const points=ring(h);for(let j=0;j<32;j++)this.faces.push({points:[points[j],points[(j+1)%32]],color:'metal-dark',stroke:true,weight:.7,kind:this.partKind,partIndex:this.partIndex});
+        const points=ring(h);for(let j=0;j<32;j++)this.faces.push({points:[points[j],points[(j+1)%32]],color:'metal-dark',stroke:true,weight:.7,normal:normal([Math.cos((j+.5)*Math.PI/16),Math.sin((j+.5)*Math.PI/16),0]),kind:this.partKind,partIndex:this.partIndex});
       }
       if(slot!==null) {
         const a=[Math.cos(slot)*radius*.7,Math.sin(slot)*radius*.7,length/2+.15];
@@ -117,14 +131,13 @@
       const du=p.map((n,i)=>n-o[i]), dv=q.map((n,i)=>n-o[i]);
       const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
       const n=this.raw(normal)[2];
-      el.hidden=!enabled || n<=.015;
-      if(el.hidden) return;
+      if(!enabled||n<=.015)return;
       const points=[o,add(o,mul(du,width)),add(add(o,mul(du,width)),mul(dv,height)),add(o,mul(dv,height))];
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
     build() {
       this.faces=[]; this.shadows=[];
-      const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.92)/.08);
+      const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
       this.elevation=.72-.2*smooth(a/.4);
       // Assemble on the tabletop's upper surface, with its underside facing up.
       // The final operation turns the complete rigid table over as one object.
@@ -183,7 +196,7 @@
           const normal=ct([0,0,1]).map((v,j)=>v-zero[j]);
           this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,normal);
           const slot=this.camTurns[i]*Math.PI;
-          this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:'ink',stroke:true,weight:2.2,normal,kind:'cam',partIndex:9+i});
+          this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
         }else this.cylinder(ct,18,6,this.camTurns[i]*Math.PI);
         this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels&&cams<.8);
         this.control(this.camButtons[i],ct,[-21,-21,3.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,3.3]);
@@ -192,7 +205,7 @@
     drawGroupOutlines() {
       const ctx=this.ctx;
       for(const [kind,legend]of Object.entries(this.groupLegends)){
-        const shown=this.amount<.16&&this.found?.[kind];legend.hidden=!shown;if(!shown)continue;
+        const shown=this.amount<.16&&this.found?.[kind];if(!shown)continue;
         const points=this.faces.filter(f=>f.kind===kind&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
         if(!points.length)continue;
         const left=Math.min(...points.map(p=>p[0]))-10,right=Math.max(...points.map(p=>p[0]))+10,top=Math.min(...points.map(p=>p[1]))-12,bottom=Math.max(...points.map(p=>p[1]))+10;
@@ -200,7 +213,7 @@
         ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.5;ctx.shadowColor=this.colors.success;ctx.shadowBlur=7;
         ctx.beginPath();ctx.roundRect(left,top,right-left,bottom-top,10);ctx.stroke();ctx.shadowBlur=0;
         const x=(left+right)/2-65,y=top-12;
-        if(this.native){ctx.translate(x,y);const matrix=ctx.drawElementImage(legend,0,0,130,24);if(matrix)legend.style.transform=matrix.toString();}
+        if(this.native){ctx.translate(x,y);ctx.drawElementImage(legend,0,0,130,24);}
         ctx.restore();
       }
     }
@@ -217,15 +230,16 @@
     }
     draw() {
       if(!this.width || !this.height) return;
-      this.build();
+      if(!this.faces)this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      // A single camera envelope covers every assembly phase and every yaw.
-      // Its scale never follows the current bounding box, so orbiting cannot zoom.
+      // The framing depends on assembly progress, never camera yaw.
+      // Move closer as loose parts come together; hold the framing during the final turn.
       if(!TableScene.frameBounds){
         const amount=this.amount, labels=this.labels, buttons=this.camButtons;
         this.labels=[];this.camButtons=[];
-        let extent=0,lower=Infinity,upper=-Infinity;
+        const samples=[];
         for(let step=0;step<=100;step++){
+          let extent=0,lower=Infinity,upper=-Infinity;
           this.amount=step/100;this.build();
           for(const f of this.faces)for(const p of f.points){
             const radius=Math.hypot(p[0],p[1])*Math.SQRT2;
@@ -233,33 +247,41 @@
             lower=Math.min(lower,-this.elevation*radius-p[2]);
             upper=Math.max(upper,this.elevation*radius-p[2]);
           }
+          samples.push({extent,lower,upper});
         }
-        TableScene.frameBounds={extent,lower,upper};
+        const envelope=values=>({extent:Math.max(...values.map(v=>v.extent)),lower:Math.min(...values.map(v=>v.lower)),upper:Math.max(...values.map(v=>v.upper))});
+        const finishBounds=envelope(samples.slice(70));
+        TableScene.frameBounds=samples.map((sample,i)=>i>=70?finishBounds:envelope([...samples.slice(Math.max(0,i-4),i+5),...(i>65?[finishBounds]:[])]));
         this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
         this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
       }
-      const {extent,lower,upper}=TableScene.frameBounds, padding=24;
+      const progress=this.amount*100,index=Math.min(99,Math.floor(progress)),fraction=progress-index;
+      const left=TableScene.frameBounds[index],right=TableScene.frameBounds[index+1];
+      const extent=left.extent+(right.extent-left.extent)*fraction,lower=left.lower+(right.lower-left.lower)*fraction,upper=left.upper+(right.upper-left.upper)*fraction,padding=28;
       this.scale=Math.min((this.width-2*padding)/(2*extent),(this.height-2*padding)/(upper-lower));
       this.ox=this.width/2;this.oy=(this.height-(lower+upper)*this.scale)/2;
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);
       for(const f of this.faces)f.depth=depth(f);
+      const owner=f=>this.amount>=.8&&f.kind==='cam'?f.partIndex-4:f.partIndex;
       const partDepth=new Map();
-      for(const f of this.faces){if(!partDepth.has(f.partIndex))partDepth.set(f.partIndex,[]);partDepth.get(f.partIndex).push(...f.points.map(p=>this.raw(p)[2]));}
+      for(const f of this.faces){if(!partDepth.has(owner(f)))partDepth.set(owner(f),[]);partDepth.get(owner(f)).push(...f.points.map(p=>this.raw(p)[2]));}
       for(const [part,values]of partDepth)partDepth.set(part,(Math.min(...values)+Math.max(...values))/2);
       this.faces.sort((a,b)=>{
         // Once raised, the solid tabletop is above every other part. Painting
         // it last prevents large-face centroid sorting exposing hidden joints.
         if(this.amount>=.18 && (a.kind==='tabletop')!==(b.kind==='tabletop'))return (a.kind==='tabletop'?1:-1)*(this.topInFront?1:-1);
-        if(a.partIndex!==b.partIndex)return partDepth.get(a.partIndex)-partDepth.get(b.partIndex);
+        if(owner(a)!==owner(b))return partDepth.get(owner(a))-partDepth.get(owner(b));
+        if(a.partIndex!==b.partIndex)return (a.kind==='cam'?1:-1);
+        if(Boolean(a.el)!==Boolean(b.el))return a.el?1:-1;
         return a.depth-b.depth;
       });
       for(const face of this.faces) {
         if(face.el) {
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
-          if(this.native) {ctx.save();ctx.transform(...matrix);const m=ctx.drawElementImage(face.el,0,0,face.width,face.height);if(m)face.el.style.transform=m.toString();ctx.restore();}
+          if(this.native) {ctx.save();ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
           else face.el.style.transform=`matrix(${matrix.join(',')})`;
           continue;
         }

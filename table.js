@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const key = 'flatpack-lab:table:v5';
   const fresh = () => ({ step: 0, parts: Array(13).fill(false), completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
-  let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0;
+  let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0, tourStart=null;
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && saved.parts.length === 13 && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) resumeState = { ...fresh(), ...saved };
@@ -26,9 +26,17 @@
   const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`))], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
-  function stop() { if (frame !== null) cancelAnimationFrame(frame); frame = null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
-  function updatePlay() { $('play').innerHTML = frame !== null ? '<span aria-hidden="true">Ⅱ</span> Pause' : preview >= 99.9 ? '<span aria-hidden="true">↶</span> Explode' : '<span aria-hidden="true">▶</span> Assemble'; }
+  function stop() { if (frame !== null) cancelAnimationFrame(frame); frame = null; tourStart=null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
+  function updatePlay() { const html = frame !== null ? '<span aria-hidden="true">Ⅱ</span> Pause' : preview >= 99.9 ? '<span aria-hidden="true">↶</span> Explode' : '<span aria-hidden="true">▶</span> Assemble'; if($('play').innerHTML!==html)$('play').innerHTML=html; }
   const clamp = n => Math.max(0, Math.min(1, n));
+  const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
+  const tourAngle=value=>180*smooth((value-86)/4);
+  const timeline=[[0,0],[80,11000],[83,12500],[86,14000],[90,15800],[93,17300],[96,18800],[100,21300]];
+  function mapTimeline(value,inverse=false){
+    const x=inverse?1:0,y=1-x;
+    for(let i=1;i<timeline.length;i++)if(value<=timeline[i][x]){const a=timeline[i-1],b=timeline[i];return a[y]+(b[y]-a[y])*clamp((value-a[x])/(b[x]-a[x]));}
+    return timeline.at(-1)[y];
+  }
   function renderManual() {
     $('manual-controls').hidden = !state.manual;
     const locked = state.camTurns.filter(v => v >= .999).length;
@@ -40,13 +48,13 @@
     for (let i=0;i<4;i++) {
       const button = $(`tighten-cam-${i+1}`);
       button.disabled = !state.parts.every(Boolean) || preview < 80 || state.camTurns[i] >= .999 || jointFrame !== null;
-      button.textContent = '';
+      if(button.textContent!=='')button.textContent = '';
       button.setAttribute('aria-label', `Cam ${i+1}: ${state.camTurns[i] >= .999 ? 'locked' : 'turn clockwise a quarter turn'}`);
     }
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
-    const milestones = {top:18, studs:42, legs:70, cams:92};
+    const milestones = {top:18, studs:42, legs:70, cams:96};
     for (const name of Object.keys(milestones)) {
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
       $(`inventory-${name}`).dataset.assembly = connected ? 'connected' : preview > 0 ? 'active' : 'waiting';
@@ -59,19 +67,21 @@
   }
   function setPreview(value) {
     preview = value;
-    if (!state.manual) state.camTurns = [0,1,2,3].map(i => clamp((value / 100 - .8) / .12 * 4 - i));
+    if (!state.manual) state.camTurns = [smooth((value-90)/3),smooth((value-93)/3),smooth((value-80)/3),smooth((value-83)/3)];
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
-    scene.setFrame(value / 100, state.camTurns); renderAssemblyLegend(); updatePlay();
-    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<70?'Lower each leg onto its bolt':value<80?'Fit the cam locks':value<92?'Tighten the four cams':value<100?'Turn the finished table upright':'Ready for its little corner';
+    let camera=null;
+    if(tourStart&&!state.manual){const settle=smooth(Math.abs(value-tourStart.value)/8);camera=tourAngle(value)+tourStart.offset*(1-settle);setRotation(camera,false);}
+    scene.setFrame(value / 100, state.camTurns,camera); renderAssemblyLegend(); updatePlay();
+    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<70?'Lower each leg onto its bolt':value<80?'Fit the cam locks':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
   }
-  function setRotation(degrees) {
+  function setRotation(degrees,draw=true) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
-    $('rotation-range').value = String(degrees); $('rotation-value').value = `${Math.round(degrees)}°`; scene.setRotation(degrees);
+    $('rotation-range').value = String(degrees); $('rotation-value').value = `${Math.round(degrees)}°`; if(draw)scene.setRotation(degrees);
   }
   function selectJoint(index) {
     state.selectedJoint = index;
     const corners = [[-96,-53],[96,-53],[-96,53],[96,53]];
-    const [x,z]=corners[index]; setRotation(45 - Math.atan2(z,x)*180/Math.PI); renderManual();
+    const [x,z]=corners[index]; setRotation(z<0?180:0); renderManual();
   }
   function turnCam(index) {
     if (preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;
@@ -84,9 +94,10 @@
   }
   function animateTo(target) {
     stop();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setPreview(target); return; }
-    const from = preview, started = performance.now(), duration = Math.max(300, Math.abs(target - from) * 130);
-    function tick(now) { const t = Math.min(1, (now - started) / duration); const ease = t * t * (3 - 2 * t); setPreview(from + (target - from) * ease); if (t < 1) frame = requestAnimationFrame(tick); else { frame = null; updatePlay(); } }
+    tourStart=state.manual?null:{value:preview,offset:Number($('rotation-range').value)-tourAngle(preview)};
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setPreview(target); tourStart=null;return; }
+    const fromTime=mapTimeline(preview),toTime=mapTimeline(target),started=performance.now(),duration=Math.max(300,Math.abs(toTime-fromTime));
+    function tick(now) { const t=Math.min(1,(now-started)/duration);setPreview(mapTimeline(fromTime+(toTime-fromTime)*t,true));if(t<1)frame=requestAnimationFrame(tick);else{frame=null;tourStart=null;updatePlay();} }
     frame = requestAnimationFrame(tick); updatePlay();
   }
   function render() {
@@ -137,7 +148,7 @@
   canvas.addEventListener('pointermove',event=>{
     if(!drag||event.pointerId!==drag.id)return;
     if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
-    drag.moved=true;canvas.setPointerCapture(event.pointerId);
+    if(!drag.moved)stop();drag.moved=true;canvas.setPointerCapture(event.pointerId);
     setRotation(drag.angle+(event.clientX-drag.x)*.45);canvas.style.cursor='grabbing';
   });
   function endDrag(event){if(!drag||event.pointerId!==drag.id)return;if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);drag=null;canvas.style.cursor='grab';}
@@ -147,7 +158,7 @@
     if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();setRotation(Number($('rotation-range').value)+(event.key==='ArrowLeft'?-1:1)*(event.shiftKey?15:5));}
     else if(event.key==='Home'){event.preventDefault();setRotation(0);}
   });
-  $('rotation-range').addEventListener('input', e => setRotation(Number(e.target.value)));
+  $('rotation-range').addEventListener('input', e => {stop();setRotation(Number(e.target.value));});
   $('rotate-left').addEventListener('click', () => setRotation(Number($('rotation-range').value)-45));
   $('rotate-right').addEventListener('click', () => setRotation(Number($('rotation-range').value)+45));
   document.querySelectorAll('[data-joint]').forEach((button,i) => button.addEventListener('click', () => selectJoint(i)));
