@@ -31,7 +31,7 @@
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const tourAngle=value=>180*smooth((value-86)/4);
-  const timeline=[[0,0],[80,11000],[83,12500],[86,14000],[90,15800],[93,17300],[96,18800],[100,21300]];
+  const timeline=[[0,0],[70,10000],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
   function mapTimeline(value,inverse=false){
     const x=inverse?1:0,y=1-x;
     for(let i=1;i<timeline.length;i++)if(value<=timeline[i][x]){const a=timeline[i-1],b=timeline[i];return a[y]+(b[y]-a[y])*clamp((value-a[x])/(b[x]-a[x]));}
@@ -67,7 +67,8 @@
   }
   function setPreview(value) {
     preview = value;
-    if (!state.manual) state.camTurns = [smooth((value-90)/3),smooth((value-93)/3),smooth((value-80)/3),smooth((value-83)/3)];
+    if (!state.manual) state.camTurns = [smooth((value-80)/3),smooth((value-83)/3),smooth((value-90)/3),smooth((value-93)/3)];
+    if(value>=99.999&&(!state.parts.every(Boolean)||!state.completed.every(Boolean))){state.parts.fill(true);state.completed.fill(true);state.step=3;render();save();announce('Table assembled. All parts and steps are complete.');}
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
     let camera=null;
     if(tourStart&&!state.manual){const settle=smooth(Math.abs(value-tourStart.value)/8);camera=tourAngle(value)+tourStart.offset*(1-settle);setRotation(camera,false);}
@@ -81,7 +82,7 @@
   function selectJoint(index) {
     state.selectedJoint = index;
     const corners = [[-96,-53],[96,-53],[-96,53],[96,53]];
-    const [x,z]=corners[index]; setRotation(z<0?180:0); renderManual();
+    const [x,z]=corners[index]; setRotation(z<0?0:180); renderManual();
   }
   function turnCam(index) {
     if (preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;

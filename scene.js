@@ -30,8 +30,8 @@
       }
       for (const [index,el] of [...labels,...camButtons].entries()){
         el.addEventListener('change',()=>this.requestDraw());
-        el.addEventListener('focusin',()=>{this.focusedPart=index<13?index:9+index-13;this.requestDraw();});
-        el.addEventListener('focusout',()=>{this.focusedPart=null;this.requestDraw();});
+        el.addEventListener('focusin',event=>{this.focusedElement=event.target;this.focusedPart=index<13?index:9+index-13;this.requestDraw();});
+        el.addEventListener('focusout',()=>{this.focusedElement=null;this.focusedPart=null;this.requestDraw();});
       }
       // Canvas surface picking complements the real native checkbox hit regions.
       // Only handle clicks whose target is the canvas, avoiding a second toggle
@@ -152,15 +152,16 @@
       const tt=wrap(transform(topCenter,-Math.PI/5*(1-flip),Math.PI*flip));
       this.cube(tt,284,196,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
-      this.control(this.labels[0],tt,[-118,-topSide*50,topSide*10.2],[1,0,0],[0,topSide,0],236,100,this.showLabels,[0,0,topSide*10.2]);
+      const topOrigin=tt([0,0,0]),topRight=tt([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
+      this.control(this.labels[0],tt,[-readDirection*118,-readDirection*topSide*50,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],236,100,this.showLabels,[0,0,topSide*10.2]);
       // Four sockets remain visible on the underside while the bolts approach.
       if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),12,'hole');
       this.topInFront=visible(tt,[0,0,1]);
       for(let i=0;i<4;i++) {
-        const [cx,cz]=corners[i], sign=cz<0?-1:1;
+        const [cx,cz]=corners[i], sign=cz<0?1:-1;
         const boltT=clamp((a-.18-i*.018)/.166), approach=smooth(boltT/.68), screw=smooth((boltT-.68)/.32);
         const legT=clamp((a-.42-i*.025)/.205), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
-        const cams=smooth((a-.70-i*.012)/.064);
+        const cams=clamp((a-.70-i*.012)/.064);
         const legCenter=mix(floorPoint(320,-230+i*150,27),[-cx,cz,208],travel);
         legCenter[2]-=78*seat;
         const lt=wrap(transform(legCenter,-Math.PI/5*(1-travel),Math.PI/2+Math.PI/2*travel));
@@ -187,8 +188,15 @@
           if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),20,4,0);
         }
         this.control(this.labels[1+i],bt,[-10,-15,31.2],[1,0,0],[0,1,0],20,30,this.showLabels&&exposedTop>=top-.01,[0,0,31.2]);
-        const target=[-cx,cz+sign*24,55];
-        const cc=mix(floorPoint(-280+i*85,240,3),target,cams), angle=sign*Math.PI/2*cams;
+        const target=[-cx,cz+sign*24,55], floorCam=floorPoint(-280+i*85,240,3);
+        // Lift above the legs, cross into their open interior, lower to the bore,
+        // then insert along its axis. No cam passes through a solid leg wall.
+        let cc;
+        if(cams<.25)cc=mix(floorCam,[floorCam[0],floorCam[1],290],smooth(cams/.25));
+        else if(cams<.55)cc=mix([floorCam[0],floorCam[1],290],[-cx,0,290],smooth((cams-.25)/.3));
+        else if(cams<.85)cc=mix([-cx,0,290],[-cx,0,55],smooth((cams-.55)/.3));
+        else cc=mix([-cx,0,55],target,smooth((cams-.85)/.15));
+        const angle=sign*Math.PI/2*smooth(cams/.25);
         const ct=wrap(p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)]);
         this.partKind='cam'; this.partIndex=9+i;
         if(cams>=.999){
@@ -218,15 +226,15 @@
       }
     }
     drawPieceFocus() {
-      if(this.focusedPart===null)return;
+      if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
       const points=this.faces.filter(f=>f.partIndex===this.focusedPart&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
       if(points.length<3)return;
       const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
       const half=items=>{const hull=[];for(const p of items){while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),p)<=0)hull.pop();hull.push(p);}return hull;};
       const lower=half(points),upper=half([...points].reverse());lower.pop();upper.pop();const hull=[...lower,...upper],ctx=this.ctx;
       ctx.save();ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
-      ctx.strokeStyle=this.colors.white;ctx.lineWidth=7;ctx.stroke();
-      ctx.strokeStyle=this.colors.focus;ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.restore();
+      ctx.strokeStyle=this.colors.white;ctx.lineWidth=4;ctx.stroke();
+      ctx.strokeStyle=this.colors.accent;ctx.lineWidth=2;ctx.stroke();ctx.restore();
     }
     draw() {
       if(!this.width || !this.height) return;
@@ -250,8 +258,8 @@
           samples.push({extent,lower,upper});
         }
         const envelope=values=>({extent:Math.max(...values.map(v=>v.extent)),lower:Math.min(...values.map(v=>v.lower)),upper:Math.max(...values.map(v=>v.upper))});
-        const finishBounds=envelope(samples.slice(70));
-        TableScene.frameBounds=samples.map((sample,i)=>i>=70?finishBounds:envelope([...samples.slice(Math.max(0,i-4),i+5),...(i>65?[finishBounds]:[])]));
+        const finishBounds=envelope(samples.slice(80));
+        TableScene.frameBounds=samples.map((sample,i)=>i>=80?finishBounds:envelope([...samples.slice(Math.max(0,i-4),i+5),...(i>75?[finishBounds]:[])]));
         this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
         this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
       }
@@ -288,8 +296,7 @@
         ctx.beginPath();face.points.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});
         if(!face.stroke||face.closed)ctx.closePath();
         if(!face.stroke){ctx.fillStyle=this.colors[face.color];ctx.fill();}
-        if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();
-          if(!face.stroke&&this.found?.[face.kind]){ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.8;ctx.stroke();}}
+        if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();}
       }
       this.drawGroupOutlines();this.drawPieceFocus();
     }

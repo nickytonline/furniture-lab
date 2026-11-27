@@ -96,7 +96,8 @@ test('completion enables existing buttons in place and marks the fixed status re
 test('automatic assembly positions all parts and tightens all four cams',()=>{
   const app=boot();app.inventory();app.click('assemble-legs');
   assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 of 4 tightened');
-  assert.equal(app.elements.progress.value,0,'preview does not claim real-world completion');
+  assert.equal(app.elements.progress.value,4,'finished assembly completes the booklet');
+  assert.ok(partIds.every(id=>app.elements[id].checked));
 });
 
 test('manual assembly requires two quarter-turns on each separate cam',()=>{
@@ -252,15 +253,45 @@ test('native paint keeps drawable snapshots stable and bolt labels above their o
   assert.deepEqual(app.paintMutations,[],'no drawable DOM changes occur during paint');
 });
 
-test('automatic tour tightens front pair, rotates, tightens back pair, then flips',()=>{
+test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
-  app.tick(12500);assert.equal(app.scene.camTurns[2],1);assert.equal(app.scene.camTurns[0],0);
-  app.tick(14000);assert.equal(app.scene.camTurns[3],1);assert.equal(app.elements['rotation-range'].value,'0');
-  app.tick(14900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<.01);assert.equal(app.scene.camTurns[0],0);
-  app.tick(15800);assert.equal(app.elements['rotation-range'].value,'-180');assert.equal(app.scene.camTurns[1],0);
-  app.tick(17300);assert.equal(app.scene.camTurns[0],1);
-  app.tick(18800);assert.equal(app.scene.camTurns[1],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
-  app.tick(20050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
-  app.tick(21300);assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
+  app.tick(16500);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
+  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'0');
+  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-180');assert.equal(app.scene.camTurns[3],0);
+  app.tick(21300);assert.equal(app.scene.camTurns[2],1);
+  app.tick(22800);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
+  app.tick(24050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
+  app.tick(25300);assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
   assert.deepEqual(app.paintMutations,[]);
+});
+
+
+test('finished tabletop control reads left to right from either tour viewpoint',()=>{
+ const app=boot(),scene=app.scene;
+ scene.setAmount(1);
+ for(const angle of [0,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
+});
+
+test('cams enter inner bores without crossing solid leg walls and remain visible for tightening',()=>{
+ const app=boot(),scene=app.scene,corners=[[-96,-53],[96,-53],[-96,53],[96,53]];
+ for(let step=700;step<=800;step++){
+   scene.setAmount(step/100);
+   for(const f of scene.faces.filter(f=>f.kind==='cam'&&!f.el))for(const p of f.points)for(let i=0;i<4;i++){
+     const [x,y]=corners[i],inside=Math.abs(p[0]+x)<26.99&&Math.abs(p[1]-y)<26.99&&p[2]>20&&p[2]<240;
+     if(inside){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(p[0]+x,p[2]-55)<=18.6,'cam enters only its own round bore');}
+   }
+ }
+ scene.setAmount(.82);
+ for(const [angle,indices]of [[0,[9,10]],[180,[11,12]]]){
+   scene.setRotation(angle);
+   for(const index of indices){const face=scene.faces.find(f=>f.partIndex===index&&!f.el&&!f.stroke);assert.ok(face,'inside cam faces the camera');const p=face.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/face.points.length),[0,0,0]);const [clientX,clientY]=scene.project(p);assert.equal(scene.pick({clientX,clientY})?.partIndex,index,'inside cam is not hidden behind another leg');}
+ }
+});
+
+
+test('piece focus uses focus-visible so pointer selection does not leave a keyboard ring',()=>{
+ const app=boot();const input=app.elements['part-leg-1'];let outlines=0;const ctx=app.scene.ctx,previous=ctx.stroke;ctx.stroke=()=>{outlines++;};
+ input.matches=()=>false;app.elements['label-leg-1'].dispatch('focusin',{target:input});outlines=0;app.scene.drawPieceFocus();assert.equal(outlines,0);
+ input.matches=()=>true;app.scene.drawPieceFocus();assert.equal(outlines,2,'slim solid outline with a contrasting underlay');ctx.stroke=previous;
 });
