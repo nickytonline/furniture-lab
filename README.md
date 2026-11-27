@@ -12,19 +12,19 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 Visit http://localhost:8765. There are no dependencies, external assets, build steps, or API keys.
 
-The native controls require Chrome's HTML-in-Canvas API, including nested drawable elements. Depending on the Chrome version, enable `chrome://flags/#canvas-draw-element` and relaunch. An explicit fallback message appears when the API is absent; the page then uses transformed HTML overlays. Native rendering uses `content="drawable"`, `drawable`, `drawElementImage()`, and the canvas `paint` event. Legacy `layoutsubtree` and returned-transform synchronization are retained where supported.
+The native controls require Chrome's HTML-in-Canvas API, including nested drawable elements. Depending on the Chrome version, enable `chrome://flags/#canvas-draw-element` and relaunch. An explicit fallback message appears when the API is absent; the page then uses transformed HTML overlays. Native rendering uses `content="drawable"`, `drawable`, `drawElementImage()`, and the canvas `paint` event. The 2D API synchronizes native hit-test geometry. Drawable snapshots stay alive during animation; DOM changes happen before paint, not inside its callback.
 
 ## Try it
 
 1. Find **13 loose pieces**: one tabletop, four connector bolts, four legs, and four cam locks. Each piece carries its own real HTML checkbox. The legs, bolts, and cams are separate native fieldsets with legends.
-2. Watch the left packing list count the pieces. Its fixed table columns, reserved status space, and always-present buttons avoid a completion layout shift. Labels are never crossed out.
-3. Choose **Assemble legs** for automatic assembly, or **Assemble manually** to position the parts and tighten the cams yourself.
-4. Rotate the table with the slider or 45-degree buttons. In manual mode, choose a leg to face its joint, then click the slotted cam or the corresponding Turn cam button twice. Only the cam turns; the leg does not spin. Loosen all cams resets those joints.
-5. Hover or focus the furniture name to animate its English meaning. Click to keep the translation or use **Show Swedish** to restore the name. **Use Chrome translation** invokes Chrome's on-device Translator API; a language-pack download requires a click. The authored English meaning remains available when the API is absent or offline.
+2. Watch the left packing list count the pieces. Its fixed table columns, reserved status space, and always-present buttons avoid a completion layout shift. Completed groups gain an illuminated outline and a compact legend. Keyboard focus outlines the complete physical piece. Labels are never crossed out.
+3. Choose **Assemble table** for automatic assembly, or **Assemble manually** to position the parts and tighten the cams yourself.
+4. Drag the drawing to rotate, use the slider or 45-degree buttons, or focus the canvas and press Left/Right (Shift for larger steps, Home to reset). Click anywhere on a visible piece to toggle its real checkbox. The camera holds magnification during rotation and moves closer as parts come together. In manual mode, choose a leg to face its joint, then click the slotted cam or the corresponding Turn cam button twice. Only the cam turns; the leg does not spin. Loosen all cams resets those joints.
+5. Hover or focus the furniture name to animate its English meaning. The preview reverses when hover/focus ends. Clicking the title pins or restores the translation, and invokes Chrome's on-device Translator API when a language-pack download needs user activation. The authored English meaning remains available when the API is absent or offline.
 
-Bolts are represented as full upright cylinders resting on the floor. Legs lie on their sides at an angle with visible end faces and beveled edges. Assembled bolts are concealed by the solid joints; the slotted cam faces sit flush with the leg surfaces. This is an illustrative cam-lock mechanism, not a product-specific assembly manual or physical simulation.
+Automatic assembly turns the tabletop face down, threads in the bolts, lowers the legs, and seats the cams. It tightens the visible pair, rotates to tighten the other pair, then turns the finished table upright. Bolts are represented as full upright cylinders resting on the floor. Legs lie on their sides at an angle with visible end faces and beveled edges. Assembled bolts are concealed by the solid joints; the slotted cam faces sit flush with the leg surfaces. This is an illustrative cam-lock mechanism, not a product-specific assembly manual or physical simulation.
 
-Inventory and manual cam progress persist in localStorage. The animation does not automatically check off real-world completion steps. Reset is undoable. Reduced-motion settings skip spatial transitions.
+Every visit starts unchecked. Inventory and manual cam progress persist in localStorage and can be restored explicitly with Resume saved progress. The animation does not automatically check off real-world completion steps. Reset is undoable. Reduced-motion settings skip spatial transitions.
 
 ## Source
 
@@ -41,7 +41,7 @@ Inventory and manual cam progress persist in localStorage. The animation does no
 node --test tests/*.test.cjs
 ```
 
-The dependency-free tests execute the actual controller and renderer through a small DOM/canvas harness. They cover independent part counts, manual/automatic assembly, camera rotation, storage, fixed completion controls, native fieldset markup, surface-control overlap and occlusion, framing through a full orbit, and Translator availability/download/failure behavior.
+The dependency-free tests execute the actual controller and renderer through a small DOM/canvas harness. The 26 checks cover paint-callback stability, the timed two-sided tightening sequence, whole-piece picking/focus, mouse and keyboard rotation, and independent part counts, manual/automatic assembly, camera rotation, storage, fixed completion controls, native fieldset markup, surface-control overlap and occlusion, framing through a full orbit, and Translator availability/download/failure behavior.
 
 Geometry-only renders were inspected separately to correct solid faces, upright bolts, hidden joints, and recessed cams. These are not Chrome screenshots. The development sandbox cannot launch Chrome, and the browser connector reports a closed target, so the latest native HTML hit testing and live page appearance still need a Chrome check. No automated browser QA pass is claimed.
 
