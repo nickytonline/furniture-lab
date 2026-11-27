@@ -136,7 +136,7 @@
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
     build() {
-      this.faces=[]; this.shadows=[];
+      this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
       const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
       this.elevation=.72-.2*smooth(a/.4);
       // Assemble on the tabletop's upper surface, with its underside facing up.
@@ -156,7 +156,7 @@
       const labelWidth=topSide<0?180:236,labelHeight=topSide<0?76:100;
       this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2]);
       // Four sockets remain visible on the underside while the bolts approach.
-      if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),12,'hole');
+      if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),13,'hole');
       this.topInFront=visible(tt,[0,0,1]);
       for(let i=0;i<4;i++) {
         const [cx,cz]=corners[i], sign=cz<0?1:-1;
@@ -168,7 +168,7 @@
         const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-travel),Math.PI/2+Math.PI/2*travel));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,54,54,220);
         // The axial bore receives the bolt; the transverse bore receives the cam.
-        if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],110.15]),13,'hole');
+        if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],110.15]),21,'hole');
         const side=visible(lt,[0,1,0])?1:-1;
         const legOrigin=lt([0,0,0]),legAlong=lt([0,0,1]),legDirection=this.raw(legAlong.map((v,j)=>v-legOrigin[j]))[0]<-.01?-1:1;
         this.control(this.labels[5+i],lt,[-legDirection*side*23,side*27.2,legDirection>0?-105:19],[0,0,legDirection],[side*legDirection,0,0],124,46,this.showLabels,[0,side*27.2,0]);
@@ -185,7 +185,7 @@
         this.partKind='bolt'; this.partIndex=1+i;
         if(exposedTop>exposedBottom+.001){
           const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+exposedTop)/2],screw*Math.PI*6));
-          this.cylinder(exposed,18,exposedTop-exposedBottom,null,true);
+          this.cylinder(exposed,12,exposedTop-exposedBottom,null,true);
           // Rotating slot and head give the thread rotation a visible reference.
           if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),20,4,0);
         }
@@ -201,14 +201,23 @@
         const angle=sign*Math.PI/2*smooth(cams/.25);
         const ct=wrap(p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)]);
         this.partKind='cam'; this.partIndex=9+i;
-        if(cams>=.999){
-          const faceTransform=p=>ct([p[0],p[1],3.15+(p[2]||0)]), zero=ct([0,0,0]);
-          const normal=ct([0,0,1]).map((v,j)=>v-zero[j]);
-          this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,normal);
-          const slot=this.camTurns[i]*Math.PI;
-          this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
-        }else this.cylinder(ct,18,6,this.camTurns[i]*Math.PI);
-        this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels&&cams<.8);
+        this.camInsertion[i]=cams>=.85;
+        const zero=ct([0,0,0]),normal=ct([0,0,1]).map((v,j)=>v-zero[j]);
+        this.camFacing[i]=this.raw(normal)[2]>0;
+        // Clip the portion enclosed by the bore, keeping the outer slotted face.
+        // No opacity or final-frame geometry swap is involved in insertion.
+        const borePlane=sign*(cz+sign*27-cc[1]);
+        const barrelBottom=cams>=.85?Math.max(-3,Math.min(3,borePlane)):-3;
+        if(barrelBottom<3-.0001){
+          const middle=(barrelBottom+3)/2;
+          this.cylinder(p=>ct([p[0],p[1],p[2]+middle]),18,3-barrelBottom);
+        }
+        const faceTransform=p=>ct([p[0],p[1],3.15+(p[2]||0)]);
+        this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,normal);
+        this.faces.at(-1).decal=true;
+        const slot=this.camTurns[i]*Math.PI;
+        this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
+        this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels&&cams<.85);
         this.control(this.camButtons[i],ct,[-21,-21,3.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,3.3]);
       }
     }
@@ -274,7 +283,7 @@
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);
       for(const f of this.faces)f.depth=depth(f);
-      const owner=f=>this.amount>=.8&&f.kind==='cam'?f.partIndex-4:f.partIndex;
+      const owner=f=>f.kind==='cam'&&this.camInsertion[f.partIndex-9]?f.partIndex-4:f.partIndex;
       const partDepth=new Map();
       for(const f of this.faces){if(!partDepth.has(owner(f)))partDepth.set(owner(f),[]);partDepth.get(owner(f)).push(...f.points.map(p=>this.raw(p)[2]));}
       for(const [part,values]of partDepth)partDepth.set(part,(Math.min(...values)+Math.max(...values))/2);
@@ -283,7 +292,7 @@
         // it last prevents large-face centroid sorting exposing hidden joints.
         if(this.amount>=.18 && (a.kind==='tabletop')!==(b.kind==='tabletop'))return (a.kind==='tabletop'?1:-1)*(this.topInFront?1:-1);
         if(owner(a)!==owner(b))return partDepth.get(owner(a))-partDepth.get(owner(b));
-        if(a.partIndex!==b.partIndex)return (a.kind==='cam'?1:-1);
+        if(a.partIndex!==b.partIndex){const cam=a.kind==='cam'?a:b;return (a.kind==='cam'?1:-1)*(this.camFacing[cam.partIndex-9]?1:-1);}
         if(Boolean(a.el)!==Boolean(b.el))return a.el?1:-1;
         if(Boolean(a.decal||a.stroke)!==Boolean(b.decal||b.stroke))return a.decal||a.stroke?1:-1;
         return a.depth-b.depth;

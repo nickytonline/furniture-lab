@@ -30,7 +30,7 @@
   function updatePlay() { const html = frame !== null ? '<span aria-hidden="true">Ⅱ</span> Pause' : preview >= 99.9 ? '<span aria-hidden="true">↶</span> Explode' : '<span aria-hidden="true">▶</span> Assemble'; if($('play').innerHTML!==html)$('play').innerHTML=html; }
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
-  const tourAngle=value=>180*smooth((value-86)/4)-90*smooth((value-96)/4);
+  const tourAngle=value=>15*smooth((value-65)/5)+180*smooth((value-86)/4)-105*smooth((value-96)/4);
   const timeline=[[0,0],[70,10000],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
   function mapTimeline(value,inverse=false){
     const x=inverse?1:0,y=1-x;
@@ -86,7 +86,7 @@
   function selectJoint(index) {
     state.selectedJoint = index;
     const corners = [[-96,-53],[96,-53],[-96,53],[96,53]];
-    const [x,z]=corners[index]; setRotation(z<0?0:180); renderManual();
+    const [x,z]=corners[index]; setRotation(z<0?15:195); renderManual();
   }
   function turnCam(index) {
     if (preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;

@@ -256,9 +256,9 @@ test('native paint keeps drawable snapshots stable and bolt labels above their o
 test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
   app.tick(16500);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
-  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'0');
-  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<.01);assert.equal(app.scene.camTurns[2],0);
-  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-180');assert.equal(app.scene.camTurns[3],0);
+  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'15');
+  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-105)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-165');assert.equal(app.scene.camTurns[3],0);
   app.tick(21300);assert.equal(app.scene.camTurns[2],1);
   app.tick(22800);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
   app.tick(24050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
@@ -304,4 +304,18 @@ test('all four underside sockets and all four loose cam bores are visible',()=>{
  const sockets=scene.faces.filter(f=>f.kind==='tabletop'&&f.color==='hole');assert.equal(sockets.length,4);
  function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;}return result;}
  for(const f of sockets){const p=f.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/f.points.length),[0,0,0]),center=scene.project(p);assert.ok(!scene.faces.slice(scene.faces.indexOf(f)+1).filter(face=>!face.stroke).some(face=>inside(center,face.points.map(p=>scene.project(p)))),'socket is not covered by the label or tabletop');}
+});
+
+
+test('visible cam face persists while its barrel slides into the inner bore',()=>{
+ const app=boot(),scene=app.scene;scene.setRotation(15);const lengths=[];
+ for(let step=850;step<=1000;step+=5){
+   const progress=step/1000;scene.setAmount(.70+.064*progress);
+   const cap=scene.faces.find(f=>f.partIndex===9&&f.color==='metal-light'&&f.decal);assert.ok(cap,'outer slotted face stays present');
+   const center=cap.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/cap.points.length),[0,0,0]),[clientX,clientY]=scene.project(center);
+   assert.equal(scene.pick({clientX,clientY})?.partIndex,9,'visible face is not suddenly covered by its own leg');
+   const barrel=scene.faces.filter(f=>f.partIndex===9&&!f.decal&&!f.stroke&&!f.el).flatMap(f=>f.points);
+   lengths.push(barrel.length?Math.max(...barrel.map(p=>p[1]))-Math.min(...barrel.map(p=>p[1])):0);
+ }
+ assert.ok(lengths.some(v=>v>0&&v<6));assert.equal(lengths.at(-1),0);assert.ok(lengths.every((v,i)=>!i||v<=lengths[i-1]+.001));
 });
