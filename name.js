@@ -4,6 +4,7 @@
   const english=document.getElementById('english-name'), restore=document.getElementById('restore-name');
   const nativeButton=document.getElementById('use-translator'), status=document.getElementById('translation-status');
   const options={sourceLanguage:'sv',targetLanguage:'en'};
+  let hoverTimer=null;
   let pinned=false, hovering=false, focused=false, suppressed=false, availability='unavailable', pending=null, translator=null;
   function display() {
     const translated=!suppressed && (pinned||hovering||focused);
@@ -15,7 +16,7 @@
   async function useChrome(activated=false) {
     if(pending)return pending;
     if(!('Translator' in window)||availability==='unavailable')return;
-    if(availability!=='available'&&!activated){status.textContent='English: Tiger paw. Click “Use Chrome translation” to download the language pack.';return;}
+    if(availability!=='available'&&!activated){status.textContent='Use Chrome translation to download the language pack.';return;}
     nativeButton.disabled=true;
     status.textContent='Translating in Chrome…';
     pending=(async()=>{
@@ -24,21 +25,21 @@
         translator ||= await window.Translator.create({...options,monitor(m){m.addEventListener('downloadprogress',e=>{status.textContent=`Downloading Swedish translation: ${Math.round(e.loaded*100)}%`;});}});
         const result=(await translator.translate('tigertass')).trim();
         if(result)english.textContent=result.toLocaleUpperCase('en');
-        availability='available';status.textContent='Translated on this device with Chrome. Show Swedish to switch back.';
-      } catch {status.textContent='Chrome translation is unavailable right now. Showing the saved meaning: Tiger paw.';}
+        availability='available';status.textContent='Translated on this device with Chrome.';
+      } catch {status.textContent='Chrome is unavailable. Using the saved meaning.';}
       finally {pending=null;nativeButton.disabled=false;display();}
     })();
     return pending;
   }
-  toggle.addEventListener('pointerenter',()=>{hovering=true;suppressed=false;display();void useChrome();});
-  toggle.addEventListener('pointerleave',()=>{hovering=false;display();});
+  toggle.addEventListener('pointerenter',()=>{clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>{hovering=true;suppressed=false;display();void useChrome();},220);});
+  toggle.addEventListener('pointerleave',()=>{clearTimeout(hoverTimer);hovering=false;display();});
   toggle.addEventListener('focus',()=>{focused=true;suppressed=false;display();void useChrome();});
   toggle.addEventListener('blur',()=>{focused=false;display();});
   toggle.addEventListener('click',()=>{if(pinned){pinned=false;suppressed=true;}else{pinned=true;suppressed=false;void useChrome(true);}display();});
-  restore.addEventListener('click',()=>{pinned=false;suppressed=true;display();});
+  restore.addEventListener('click',()=>{clearTimeout(hoverTimer);pinned=false;suppressed=true;display();});
   nativeButton.addEventListener('click',()=>{pinned=true;suppressed=false;display();void useChrome(true);});
   if('Translator' in window) {
-    window.Translator.availability(options).then(value=>{availability=value;nativeButton.disabled=value==='unavailable';if(value==='unavailable')status.textContent='Hover or focus for the saved English meaning. Chrome translation is unavailable.';}).catch(()=>{status.textContent='Hover or focus for the saved English meaning.';});
-  } else status.textContent='Hover or focus to translate. Showing the saved meaning; Chrome translation is unavailable.';
+    window.Translator.availability(options).then(value=>{availability=value;nativeButton.disabled=value==='unavailable';if(value==='unavailable')status.textContent='Hover or focus to translate. Using the saved meaning.';}).catch(()=>{status.textContent='Hover or focus for the saved English meaning.';});
+  } else status.textContent='Hover or focus to translate. Using the saved meaning.';
   display();
 })();

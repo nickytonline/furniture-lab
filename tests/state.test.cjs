@@ -15,9 +15,11 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     const listeners = {};
     return { id, checked: false, disabled: false, hidden: false, value: '', style: {}, dataset: {}, children: [],
       addEventListener(name, callback) { (listeners[name] ||= []).push(callback); },
-      dispatch(name) { for (const callback of listeners[name] || []) callback({ target: this }); },
+      dispatch(name, props={}) { for (const callback of listeners[name] || []) callback({ target: this, ...props }); },
+      querySelector(){return elements[this.id.replace('label-','part-')];},focus(){this.focused=true;},click(){this.checked=!this.checked;this.dispatch('change');},
+      setPointerCapture(){this.captured=true;},hasPointerCapture(){return this.captured;},releasePointerCapture(){this.captured=false;},
       setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; },
-      getBoundingClientRect() { return { width, height }; },
+      getBoundingClientRect() { return { width, height, left:0, top:0 }; },
       scrollIntoView() {}, parentElement: { append() {} }
     };
   }
@@ -44,11 +46,13 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   };
   context.window = context;
   vm.createContext(context);
-  for (const file of ['scene.js', 'table.js']) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.join(root,'scene.js'),'utf8'),context);
+  const Renderer=context.TableScene;let scene;context.TableScene=class extends Renderer{constructor(...args){super(...args);scene=this;}};
+  vm.runInContext(fs.readFileSync(path.join(root,'table.js'),'utf8'),context);
   function click(id) { assert.equal(elements[id].disabled, false); elements[id].dispatch('click'); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
   function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`)].forEach(id => check(id)); }
-  return { elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
+  return { scene, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`))];
@@ -75,7 +79,7 @@ test('floor controls do not overlap each other',()=>{
 test('partial inventory updates exact counts and persists',()=>{
   const app=boot();app.check('part-leg-4');app.check('part-stud-4');app.check('part-cam-2');
   assert.equal(app.elements['legs-count'].textContent,'1 of 4');assert.equal(app.elements['studs-count'].textContent,'1 of 4');assert.equal(app.elements['cams-count'].textContent,'1 of 4');
-  const restored=boot({saved:app.stored()});assert.equal(restored.elements['part-leg-4'].checked,true);assert.equal(restored.elements['part-leg-1'].checked,false);
+  const restored=boot({saved:app.stored()});assert.equal(restored.elements['part-leg-4'].checked,false);restored.click('resume-progress');assert.equal(restored.elements['part-leg-4'].checked,true);assert.equal(restored.elements['part-leg-1'].checked,false);
 });
 
 test('completion enables existing buttons in place and marks the fixed status ready',()=>{
@@ -160,7 +164,7 @@ test('visible HTML control centers are not painted over by furniture faces',()=>
     for(const control of controls){
       const center=scene.project(control.points[0].map((n,i)=>(n+control.points[2][i])/2));
       const later=scene.faces.slice(scene.faces.indexOf(control)+1).filter(f=>!f.el&&!f.stroke);
-      assert.ok(!later.some(f=>inside(center,f.points.map(p=>scene.project(p)))),`${control.el.id} stays visually clickable at ${amount}`);
+      assert.ok(!later.some(f=>inside(center,f.points.map(p=>scene.project(p)))),`${control.el.id} stays visually clickable at ${amount}: ${JSON.stringify(later.filter(f=>inside(center,f.points.map(p=>scene.project(p)))).map(f=>({kind:f.kind,index:f.partIndex,color:f.color})))}`);
     }
   }
 });
@@ -170,4 +174,66 @@ test('assembled joints stay below the solid tabletop and cams are recessed',()=>
   assert.equal(scene.faces.filter(f=>f.kind==='bolt').length,0);
   const firstTop=scene.faces.findIndex(f=>f.kind==='tabletop');
   assert.ok(scene.faces.slice(firstTop).every(f=>f.kind==='tabletop'));
+});
+
+
+test('mouse drag and canvas keyboard rotation synchronize the slider without selecting parts',()=>{
+  const app=boot(), canvas=app.elements.assembly;
+  canvas.dispatch('pointerdown',{button:0,pointerId:1,clientX:100,clientY:100});
+  canvas.dispatch('pointermove',{pointerId:1,clientX:200,clientY:100});
+  assert.equal(app.elements['rotation-range'].value,'45');
+  canvas.dispatch('pointerup',{pointerId:1});canvas.dispatch('click',{clientX:200,clientY:100});
+  assert.equal(app.elements['inventory-summary'].textContent,'0 of 13 pieces found');
+  canvas.dispatch('keydown',{key:'ArrowRight',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'50');
+  canvas.dispatch('keydown',{key:'ArrowLeft',shiftKey:true,preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'35');
+  canvas.dispatch('keydown',{key:'Home',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'0');
+});
+
+test('camera magnification stays constant through rotation and assembly',()=>{
+  const app=boot(),scene=new app.context.TableScene(app.elements.assembly);const scale=scene.scale;
+  for(const amount of [0,.2,.42,.55,.7,.8,.95,1])for(const angle of [0,30,90,135,180,270]){scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.scale,scale);}
+});
+
+test('whole-piece picking finds visible surfaces of all thirteen floor parts',()=>{
+  const app=boot(),scene=new app.context.TableScene(app.elements.assembly), found=new Set();
+  for(const f of scene.faces){if(f.stroke||f.partIndex===undefined)continue;
+    const p=f.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/f.points.length),[0,0,0]);const [clientX,clientY]=scene.project(p);
+    const hit=scene.pick({clientX,clientY});if(hit)found.add(hit.partIndex);
+  }
+  assert.equal(found.size,13);
+});
+
+test('bolts remain exposed after threading and shorten only as legs cover them',()=>{
+  const app=boot(),scene=new app.context.TableScene(app.elements.assembly,{amount:.42});
+  const boltHeight=()=>{const points=scene.faces.filter(f=>f.partIndex===1&&!f.el).flatMap(f=>f.points);return points.length?Math.max(...points.map(p=>p[2]))-Math.min(...points.map(p=>p[2])):0;};
+  assert.ok(boltHeight()>40);assert.ok(scene.faces.some(f=>f.kind==='bolt'));
+  const heights=[];for(const a of [.57,.58,.59,.60,.61,.62,.625]){scene.setAmount(a);heights.push(boltHeight());}
+  assert.ok(heights.some(h=>h>0&&h<40),'a partly enclosed shaft remains visible');
+  assert.equal(heights.at(-1),0);assert.ok(heights.every((h,i)=>!i||h<=heights[i-1]+.001));
+  scene.setAmount(.8);const tableHeights=scene.faces.filter(f=>f.kind==='tabletop').flatMap(f=>f.points.map(p=>p[2]));assert.ok(Math.max(...tableHeights)<21,'tabletop remains face down during tightening');
+  scene.setAmount(1);assert.ok(Math.min(...scene.faces.filter(f=>f.kind==='tabletop').flatMap(f=>f.points.map(p=>p[2])))>219);
+});
+
+
+test('clicking a wood surface toggles its real checkbox exactly once',()=>{
+  const app=boot(),scene=app.scene,canvas=app.elements.assembly;
+  const f=scene.faces.find(f=>f.partIndex===5&&!f.el&&!f.stroke&&f.points.length>3);
+  let location;
+  for(const face of scene.faces.filter(f=>f.partIndex===5&&!f.el&&!f.stroke)){
+    const center=face.points.reduce((a,b)=>a.map((n,i)=>n+b[i]/face.points.length),[0,0,0]),[clientX,clientY]=scene.project(center);
+    if(scene.pick({clientX,clientY})?.partIndex===5){location={clientX,clientY};break;}
+  }
+  assert.ok(location);
+  canvas.dispatch('pointerdown',{button:0,pointerId:1,...location});canvas.dispatch('pointerup',{pointerId:1,...location});canvas.dispatch('click',location);
+  assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['legs-count'].textContent,'1 of 4');
+  canvas.dispatch('click',{...location,target:app.elements['part-leg-1']});assert.equal(app.elements['part-leg-1'].checked,true,'native checkbox click is not toggled again');
+});
+
+test('focus follows the physical piece and completed groups draw their legend',()=>{
+  const app=boot();app.elements['label-leg-3'].dispatch('focusin');assert.equal(app.scene.focusedPart,7);
+  app.elements['label-leg-3'].dispatch('focusout');assert.equal(app.scene.focusedPart,null);
+  for(let i=1;i<=4;i++)app.check(`part-leg-${i}`);
+  assert.equal(app.elements['legs-legend'].hidden,false);assert.equal(app.elements['legs-legend'].textContent,'Legs · 4 / 4 found');
+  assert.equal(app.elements['studs-legend'].hidden,true);assert.equal(app.scene.found.leg,true);
+  app.check('part-leg-2',false);assert.equal(app.elements['legs-legend'].hidden,true);
 });

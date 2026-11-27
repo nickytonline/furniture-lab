@@ -1,12 +1,13 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const key = 'flatpack-lab:table:v4';
+  const key = 'flatpack-lab:table:v5';
   const fresh = () => ({ step: 0, parts: Array(13).fill(false), completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
-  let state = fresh(), undoState = null, frame = null, jointFrame = null, preview = 0;
+  let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0;
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && saved.parts.length === 13 && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) state = { ...fresh(), ...saved };
+    if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && saved.parts.length === 13 && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) resumeState = { ...fresh(), ...saved };
   } catch { /* A blocked or malformed storage entry should not break the demo. */ }
+  const initialState=state; state=resumeState || state;
   if (!Array.isArray(state.camTurns) || state.camTurns.length !== 4 || state.camTurns.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1)) state.camTurns = [0, 0, 0, 0];
   state.selectedJoint = Number.isInteger(state.selectedJoint) && state.selectedJoint >= 0 && state.selectedJoint < 4 ? state.selectedJoint : 0;
   state.manual = state.manual === true;
@@ -14,14 +15,15 @@
   if (!state.parts.every(Boolean)) state.completed.fill(false);
   const firstIncomplete = state.completed.indexOf(false);
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
+  if(resumeState)resumeState=state; state=initialState;
   const steps = [
     { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, and four round cam locks.', tip: 'Tick each piece in the drawing. The packing list counts every loose piece. Bolts, legs, and cam locks each have their own checkbox group.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams', view: 0, caption: 'The parts, laid out' },
-    { title: 'Fit the connector bolts.', description: 'Thread a connecting stud into each socket on the underside of the tabletop. Leave the lower threaded end exposed for a leg.', tip: 'The studs turn upward into the tabletop. The exposed bolt head will enter the leg and engage a separate slotted cam lock.', needs: 'Tabletop · 4 threaded studs', view: 40, caption: 'Studs threaded into the tabletop' },
-    { title: 'Attach the legs.', description: 'Slide each leg onto its connector bolt. Fit the round cam lock in the side bore, then give the slotted cam a half-turn to grip the bolt head.', tip: 'The leg stays still. Turn only the slotted cam with a flat-head screwdriver. Rotate the view to reach each joint, or use automatic assembly.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Four legs, one table' },
+    { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Thread a bolt into each of the four upward-facing sockets, leaving its head exposed.', tip: 'Watch each bolt turn into its socket. Its exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs', view: 42, caption: 'Tabletop face down · bolts fitted' },
+    { title: 'Attach the legs.', description: 'Slide each leg onto its connector bolt. Fit the round cam lock in the side bore, then give the slotted cam a half-turn to grip the bolt head.', tip: 'The leg stays still. Turn only the slotted cam with a flat-head screwdriver. Rotate the view to reach each joint, or use automatic assembly.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
     { title: 'Check your table.', description: 'Turn the table upright and set it on a level floor. Check that all four feet touch the ground and each joint feels secure.', tip: 'If a joint feels loose, turn the table back over and check the fit before using it.', needs: 'Your assembled table', view: 100, caption: 'Ready for its little corner' }
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`))];
-  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`))], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
+  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`))], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
   function stop() { if (frame !== null) cancelAnimationFrame(frame); frame = null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
@@ -31,6 +33,7 @@
     $('manual-controls').hidden = !state.manual;
     const locked = state.camTurns.filter(v => v >= .999).length;
     $('joint-status').textContent = `${locked} of 4 cam locks tightened`;
+    $('turn-upright').disabled=locked!==4;
     $('tighten-selected').textContent = state.camTurns[state.selectedJoint] >= .999 ? `Cam ${state.selectedJoint + 1} locked` : `Turn cam ${state.selectedJoint + 1}`;
     $('tighten-selected').disabled = !state.parts.every(Boolean) || preview < 80 || state.camTurns[state.selectedJoint] >= .999 || jointFrame !== null;
     document.querySelectorAll('[data-joint]').forEach((el,i) => el.setAttribute('aria-pressed',String(i === state.selectedJoint)));
@@ -43,22 +46,23 @@
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
-    const milestones = {top:80, studs:40, legs:72, cams:100};
+    const milestones = {top:18, studs:42, legs:70, cams:92};
     for (const name of Object.keys(milestones)) {
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
       $(`inventory-${name}`).dataset.assembly = connected ? 'connected' : preview > 0 ? 'active' : 'waiting';
     }
-    $('studs-assembly').textContent = preview >= 40 ? '4 of 4 bolts fitted' : preview > 20 ? 'Fitting bolts…' : 'On the floor';
-    $('legs-assembly').textContent = preview >= 72 ? '4 of 4 positioned' : preview > 40 ? 'Positioning legs…' : 'On the floor';
-    $('top-assembly').textContent = preview >= 80 ? 'Ready for tightening' : preview > 0 ? 'Preparing tabletop…' : 'On the floor';
+    $('studs-assembly').textContent = preview >= 42 ? '4 of 4 bolts fitted' : preview > 18 ? 'Fitting bolts…' : 'On the floor';
+    $('legs-assembly').textContent = preview >= 70 ? '4 of 4 positioned' : preview > 42 ? 'Positioning legs…' : 'On the floor';
+    $('top-assembly').textContent = preview >= 100 ? 'Upright and ready' : preview >= 18 ? 'Face down on the floor' : preview > 0 ? 'Turning face down…' : 'On the floor';
     $('cams-assembly').textContent = `${locked} of 4 tightened`;
     renderManual();
   }
   function setPreview(value) {
     preview = value;
-    if (!state.manual) state.camTurns = [0,1,2,3].map(i => clamp((value / 100 - .8) / .2 * 4 - i));
+    if (!state.manual) state.camTurns = [0,1,2,3].map(i => clamp((value / 100 - .8) / .12 * 4 - i));
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
-    scene.setCamTurns(state.camTurns); scene.setAmount(value / 100); renderAssemblyLegend(); updatePlay();
+    scene.setFrame(value / 100, state.camTurns); renderAssemblyLegend(); updatePlay();
+    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<70?'Lower each leg onto its bolt':value<80?'Fit the cam locks':value<92?'Tighten the four cams':value<100?'Turn the finished table upright':'Ready for its little corner';
   }
   function setRotation(degrees) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
@@ -81,7 +85,7 @@
   function animateTo(target) {
     stop();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setPreview(target); return; }
-    const from = preview, started = performance.now(), duration = Math.max(300, Math.abs(target - from) * 60);
+    const from = preview, started = performance.now(), duration = Math.max(300, Math.abs(target - from) * 130);
     function tick(now) { const t = Math.min(1, (now - started) / duration); const ease = t * t * (3 - 2 * t); setPreview(from + (target - from) * ease); if (t < 1) frame = requestAnimationFrame(tick); else { frame = null; updatePlay(); } }
     frame = requestAnimationFrame(tick); updatePlay();
   }
@@ -93,6 +97,8 @@
       const count = values.filter(Boolean).length;
       $(`${name}-count`).textContent = `${count} of ${expected}`;
       $(`inventory-${name}`).dataset.complete = String(count === expected);
+      const group=name==='top'?$('label-top'):$(`${name}-group`);group.dataset.complete=String(count===expected);
+      if(name!=='top')$(`${name}-legend`).textContent=`${name==='studs'?'Bolts':name==='cams'?'Cams':'Legs'} · ${count} / ${expected} found`;
     }
     $('inventory-summary').textContent = `${found} of 13 pieces found`;
     $('assemble-legs').disabled = found !== 13;
@@ -113,7 +119,7 @@
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
     $('scene-description').textContent = state.step === 0 ? 'Tick the controls on the pieces. Every piece is laid out separately on the floor.' : 'Drag the slider to see the controls travel with their pieces.';
-    scene.requestDraw();
+    scene.setFound({tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9).every(Boolean)});
   }
   function go(step) { state.step = step; render(); save(); animateTo(steps[step].view); announce(`Step ${step + 1}: ${steps[step].title}`); }
   parts.forEach((part, i) => part.addEventListener('change', () => { state.parts[i] = part.checked; if (!part.checked) state.completed.fill(false); render(); save(); }));
@@ -123,12 +129,31 @@
   $('next').addEventListener('click', () => go(Math.min(3, state.step + 1)));
   $('assemble-legs').addEventListener('click', () => { stop(); state.manual=false; setPreview(0); state.step=2;render();animateTo(100); });
   $('manual-assembly').addEventListener('click', () => { stop(); state.manual=true; state.camTurns=[0,0,0,0]; state.step=2;render();animateTo(80);selectJoint(0); });
+  const canvas=$('assembly');let drag=null;
+  canvas.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,angle:Number($('rotation-range').value),moved:false};
+  });
+  canvas.addEventListener('pointermove',event=>{
+    if(!drag||event.pointerId!==drag.id)return;
+    if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
+    drag.moved=true;canvas.setPointerCapture(event.pointerId);
+    setRotation(drag.angle+(event.clientX-drag.x)*.45);canvas.style.cursor='grabbing';
+  });
+  function endDrag(event){if(!drag||event.pointerId!==drag.id)return;if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);drag=null;canvas.style.cursor='grab';}
+  canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+  canvas.addEventListener('keydown',event=>{
+    if(event.target!==canvas)return;
+    if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();setRotation(Number($('rotation-range').value)+(event.key==='ArrowLeft'?-1:1)*(event.shiftKey?15:5));}
+    else if(event.key==='Home'){event.preventDefault();setRotation(0);}
+  });
   $('rotation-range').addEventListener('input', e => setRotation(Number(e.target.value)));
   $('rotate-left').addEventListener('click', () => setRotation(Number($('rotation-range').value)-45));
   $('rotate-right').addEventListener('click', () => setRotation(Number($('rotation-range').value)+45));
   document.querySelectorAll('[data-joint]').forEach((button,i) => button.addEventListener('click', () => selectJoint(i)));
   [1,2,3,4].forEach(i => $(`tighten-cam-${i}`).addEventListener('click', () => turnCam(i-1)));
   $('tighten-selected').addEventListener('click', () => turnCam(state.selectedJoint));
+  $('turn-upright').addEventListener('click',()=>{if(state.camTurns.every(v=>v>=.999))animateTo(100);});
   $('loosen-cams').addEventListener('click', () => { if(jointFrame!==null)cancelAnimationFrame(jointFrame);jointFrame=null;state.camTurns=[0,0,0,0];scene.setCamTurns(state.camTurns);renderAssemblyLegend();save(); });
   $('play').addEventListener('click', () => { if(frame!==null){stop();return;} state.manual=false; animateTo(preview >= 99.9 ? 0 : 100); });
   $('assembly-range').addEventListener('input', event => { stop(); state.manual=false; setPreview(Number(event.target.value)); });
@@ -138,5 +163,7 @@
   $('undo-reset').addEventListener('click', () => { if (!undoState) return; state = undoState; undoState = null; render(); save(); animateTo(steps[state.step].view); $('undo-reset').hidden = true; announce('Progress restored.'); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => stop());
+  $('resume-progress').disabled=!resumeState;
+  $('resume-progress').addEventListener('click',()=>{if(!resumeState)return;state=resumeState;resumeState=null;$('resume-progress').disabled=true;render();setPreview(state.manual?80:steps[state.step].view);announce('Saved progress restored.');});
   render(); setRotation(0); setPreview(state.manual ? 80 : steps[state.step].view);
 })();

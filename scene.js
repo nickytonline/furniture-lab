@@ -1,6 +1,7 @@
 /* HTML-in-canvas furniture: rigid parts, orbit camera, and slotted cam locks. */
 (() => {
   const clamp = n => Math.max(0, Math.min(1, n));
+  const smooth = n => { const t=clamp(n); return t*t*(3-2*t); };
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
@@ -14,19 +15,49 @@
     };
   }
   class TableScene {
-    constructor(canvas, { labels = [], camButtons = [], amount = 0 } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, amount, yaw: 0, camTurns: [0, 0, 0, 0], showLabels: true });
+    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {} } = {}) {
+      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, yaw: 0, camTurns: [0, 0, 0, 0], showLabels: true });
       this.ctx = canvas.getContext('2d');
+      this.focusedPart=null;
       this.native = typeof this.ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
+      canvas.dataset.native=String(this.native);
       const style = getComputedStyle(document.documentElement);
-      this.colors = Object.fromEntries(['ink','rule','wood','wood-side','wood-dark','grain','metal','metal-light','metal-dark','hole','accent','shadow'].map(k => [k, style.getPropertyValue(`--color-${k}`).trim()]));
+      this.colors = Object.fromEntries(['ink','rule','wood','wood-side','wood-dark','grain','metal','metal-light','metal-dark','hole','accent','shadow','success','focus','white'].map(k => [k, style.getPropertyValue(`--color-${k}`).trim()]));
       if (this.native && labels.length) canvas.addEventListener('paint', () => this.draw());
       else if (labels.length) {
         document.getElementById('support-note').hidden = false;
         for (const child of Array.from(canvas.children)) canvas.parentElement.append(child);
       }
-      for (const el of [...labels, ...camButtons]) for (const name of ['change', 'focusin', 'focusout']) el.addEventListener(name, () => this.requestDraw());
+      for (const [index,el] of [...labels,...camButtons].entries()){
+        el.addEventListener('change',()=>this.requestDraw());
+        el.addEventListener('focusin',()=>{this.focusedPart=index<13?index:9+index-13;this.requestDraw();});
+        el.addEventListener('focusout',()=>{this.focusedPart=null;this.requestDraw();});
+      }
+      // Canvas surface picking complements the real native checkbox hit regions.
+      // Only handle clicks whose target is the canvas, avoiding a second toggle
+      // when Chrome has already delivered the event to a drawn HTML control.
+      canvas.addEventListener('pointerdown',event=>{this.pointerStart=[event.clientX,event.clientY];});
+      canvas.addEventListener('click',event=>{
+        if(event.target!==canvas||!this.pointerStart||Math.hypot(event.clientX-this.pointerStart[0],event.clientY-this.pointerStart[1])>6)return;
+        const face=this.pick(event); if(!face)return;
+        const control=face.kind==='cam'&&this.amount>=.8?this.camButtons[face.partIndex-9]:this.labels[face.partIndex]?.querySelector('input');
+        if(control&&!control.disabled){control.focus({preventScroll:true});control.click();}
+      });
+      canvas.addEventListener('pointermove',event=>{const face=this.pick(event);canvas.style.cursor=face?'pointer':'default';});
       this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas); this.resize();
+    }
+    pick(event) {
+      const rect=this.canvas.getBoundingClientRect(), point=[event.clientX-rect.left,event.clientY-rect.top];
+      for(let index=this.faces.length-1;index>=0;index--){
+        const face=this.faces[index];if(face.stroke||face.el||face.partIndex===undefined)continue;
+        const polygon=face.points.map(p=>this.project(p));let inside=false;
+        for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
+          const a=polygon[i],b=polygon[j];
+          if((a[1]>point[1])!==(b[1]>point[1])&&point[0]<(b[0]-a[0])*(point[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+        }
+        if(inside)return face;
+      }
+      return null;
     }
     resize() {
       const r = this.canvas.getBoundingClientRect(); this.width = r.width; this.height = r.height;
@@ -34,6 +65,8 @@
       this.canvas.width = Math.round(r.width * this.dpr); this.canvas.height = Math.round(r.height * this.dpr); this.requestDraw();
     }
     setAmount(a) { this.amount = clamp(a); this.requestDraw(); }
+    setFrame(a, turns) { this.amount=clamp(a); this.camTurns=turns.map(clamp); this.requestDraw(); }
+    setFound(groups) { this.found=groups; this.requestDraw(); }
     setRotation(degrees) { this.yaw = degrees * Math.PI / 180; this.requestDraw(); }
     setCamTurns(turns) { this.camTurns = turns.map(clamp); this.requestDraw(); }
     requestDraw() { if (this.native && this.labels.length) this.canvas.requestPaint(); else this.draw(); }
@@ -42,7 +75,7 @@
       return [(x - z) * .86, (x + z) * this.elevation - p[2], x + z + 2 * this.elevation * p[2]];
     }
     project(p) { const q = this.raw(p); return [this.ox + q[0] * this.scale, this.oy + q[1] * this.scale]; }
-    face(points, color, line = true, normal = null) { this.faces.push({ points, color, line, normal, kind:this.partKind }); }
+    face(points, color, line = true, normal = null) { this.faces.push({ points, color, line, normal, kind:this.partKind,partIndex:this.partIndex }); }
     cube(t, w, d, h) {
       const x=w/2,z=d/2,y=h/2,bevel=Math.min(3,h/5);
       const ring=[[-x+bevel,-z],[x-bevel,-z],[x,-z+bevel],[x,z-bevel],[x-bevel,z],[-x+bevel,z],[-x,z-bevel],[-x,-z+bevel]];
@@ -57,7 +90,7 @@
       // Sparse grain on the broad faces gives each solid part a wood surface.
       for(let zline=-z+12;zline<z-8;zline+=16) {
         const points=[];for(let px=-x+7;px<x-6;px+=8)points.push(t([px,zline+Math.sin(px/33+zline)*.6,y+.1]));
-        this.faces.push({points,color:'grain',stroke:true,weight:.5,normal:normal([0,0,1]),kind:this.partKind});
+        this.faces.push({points,color:'grain',stroke:true,weight:.5,normal:normal([0,0,1]),kind:this.partKind,partIndex:this.partIndex});
       }
       if(this.amount<.2){
         const footprint=ring.map(([a,b])=>t([a,b,-y]));
@@ -70,14 +103,14 @@
       for(let i=0;i<32;i++) this.face([bottom[i],bottom[(i+1)%32],top[(i+1)%32],top[i]], i<8?'metal-light':i<20?'metal':'metal-dark',false);
       this.face(top,'metal-light'); this.face(bottom,'metal-dark');
       if(threaded) for(let h=-length/2+3;h<length/2-3;h+=6) {
-        const points=ring(h);for(let j=0;j<32;j++)this.faces.push({points:[points[j],points[(j+1)%32]],color:'metal-dark',stroke:true,weight:.7,kind:this.partKind});
+        const points=ring(h);for(let j=0;j<32;j++)this.faces.push({points:[points[j],points[(j+1)%32]],color:'metal-dark',stroke:true,weight:.7,kind:this.partKind,partIndex:this.partIndex});
       }
       if(slot!==null) {
         const a=[Math.cos(slot)*radius*.7,Math.sin(slot)*radius*.7,length/2+.15];
-        const b=[-a[0],-a[1],a[2]]; this.faces.push({points:[t(a),t(b)],color:'ink',stroke:true,weight:3});
+        const b=[-a[0],-a[1],a[2]]; this.faces.push({points:[t(a),t(b)],color:'ink',stroke:true,weight:3,kind:this.partKind,partIndex:this.partIndex});
       }
     }
-    disk(t,r,color) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false); }
+    disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal); }
     control(el,t,origin,u,v,width,height,enabled=true,sortCenter=null) {
       if(!el) return;
       const o=t(origin), p=t(add(origin,u)), q=t(add(origin,v));
@@ -87,72 +120,140 @@
       el.hidden=!enabled || n<=.015;
       if(el.hidden) return;
       const points=[o,add(o,mul(du,width)),add(add(o,mul(du,width)),mul(dv,height)),add(o,mul(dv,height))];
-      this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,sortPoint:sortCenter?t(sortCenter):null});
+      this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
     build() {
-      this.faces=[]; this.shadows=[]; this.partKind="tabletop";
-      const a=this.amount, lift=clamp(a/.2), bolts=clamp((a-.2)/.2), legs=clamp((a-.4)/.32), cams=clamp((a-.72)/.08);
-      this.elevation=.72-(.72-.42)*lift;
-      const tt=transform(mix(floorPoint(-180,-80,10),[0,0,230],lift),-Math.PI/5*(1-lift));
+      this.faces=[]; this.shadows=[];
+      const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.92)/.08);
+      this.elevation=.72-.2*smooth(a/.4);
+      // Assemble on the tabletop's upper surface, with its underside facing up.
+      // The final operation turns the complete rigid table over as one object.
+      const turn=finish*Math.PI, c=Math.cos(turn), sn=Math.sin(turn);
+      const clearance=Math.max(0,142*Math.abs(sn)+120*Math.abs(c)-120);
+      const world=p=>[p[0]*c+(p[2]-120)*sn,p[1],120-p[0]*sn+(p[2]-120)*c+clearance];
+      const wrap=t=>p=>world(t(p));
+      const visible=(t,n)=>{const o=t([0,0,0]);return this.raw(t(n).map((v,i)=>v-o[i]))[2]>0;};
+      this.partKind='tabletop'; this.partIndex=0;
+      const topCenter=mix(floorPoint(-180,-80,10),[0,0,10],flip);
+      topCenter[2]+=150*Math.sin(flip*Math.PI);
+      const tt=wrap(transform(topCenter,-Math.PI/5*(1-flip),Math.PI*flip));
       this.cube(tt,284,196,20);
-      this.control(this.labels[0],tt,[-118,-50,10.2],[1,0,0],[0,1,0],236,100,this.showLabels);
+      const topSide=visible(tt,[0,0,1])?1:-1;
+      this.control(this.labels[0],tt,[-118,-topSide*50,topSide*10.2],[1,0,0],[0,topSide,0],236,100,this.showLabels,[0,0,topSide*10.2]);
+      // Four sockets remain visible on the underside while the bolts approach.
+      if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),12,'hole');
+      this.topInFront=visible(tt,[0,0,1]);
       for(let i=0;i<4;i++) {
         const [cx,cz]=corners[i], sign=cz<0?-1:1;
-        const lt=transform(mix(floorPoint(180,-230+i*150,27),[cx,cz,110],legs),-Math.PI/5*(1-legs),Math.PI/2*(1-legs));
-        this.partKind="leg"; this.cube(lt,54,54,220);
-        // All legs stay fixed about their long axis; only the round cam rotates.
-        if(legs<.999) this.disk(p=>lt([p[0],p[1],110.1]),13,'hole');
-        this.control(this.labels[5+i],lt,[-23,27.2,-80],[0,0,1],[1,0,0],124,46,this.showLabels,[0,27.2,0]);
-        // The connector bolt starts flat on the floor and enters the tabletop.
-        const boltCenter=mix(floorPoint(-280+i*85,140,31),[cx,cz,198],bolts);
-        const bt=transform(boltCenter);
-        this.partKind="bolt";
-        if (legs < .999) {
-          if (bolts >= .999) {
-            // Only the shaft below the tabletop underside is exposed.
-            const visibleBottom=boltCenter[2]-31;
-            const exposed=220-visibleBottom;
-            this.cylinder(transform([cx,cz,visibleBottom+exposed/2]),18,exposed,null,true);
-          } else this.cylinder(bt,18,62,null,true);
+        const boltT=clamp((a-.18-i*.018)/.166), approach=smooth(boltT/.68), screw=smooth((boltT-.68)/.32);
+        const legT=clamp((a-.42-i*.025)/.205), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
+        const cams=smooth((a-.70-i*.012)/.064);
+        const legCenter=mix(floorPoint(320,-230+i*150,27),[-cx,cz,208],travel);
+        legCenter[2]-=78*seat;
+        const lt=wrap(transform(legCenter,-Math.PI/5*(1-travel),Math.PI/2+Math.PI/2*travel));
+        this.partKind='leg'; this.partIndex=5+i; this.cube(lt,54,54,220);
+        // The axial bore receives the bolt; the transverse bore receives the cam.
+        if(seat<.999)this.disk(p=>lt([p[0],p[1],110.15]),13,'hole');
+        const side=visible(lt,[0,1,0])?1:-1;
+        this.control(this.labels[5+i],lt,[-side*23,side*27.2,-105],[0,0,1],[side,0,0],124,46,this.showLabels,[0,side*27.2,0]);
+        const bore=p=>lt([p[0],sign*27.15,75+p[1]]);
+        if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
+        // A bolt moves over its socket, then visibly turns while threading down.
+        // Clip only the shaft inside wood: the exposed segment shortens continuously.
+        const bc=mix(floorPoint(-280+i*85,140,31),[-cx,cz,63],approach);
+        bc[2]-=24*screw;
+        const bottom=bc[2]-31, top=bc[2]+31;
+        const exposedBottom=approach>=.999?Math.max(20,bottom):bottom;
+        const exposedTop=travel>=.999?Math.min(top,legCenter[2]-110):top;
+        const bt=wrap(transform(bc,screw*Math.PI*6));
+        this.partKind='bolt'; this.partIndex=1+i;
+        if(exposedTop>exposedBottom+.001){
+          const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+exposedTop)/2],screw*Math.PI*6));
+          this.cylinder(exposed,18,exposedTop-exposedBottom,null,true);
+          // Rotating slot and head give the thread rotation a visible reference.
+          if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),20,4,0);
         }
-        this.control(this.labels[1+i],bt,[-10,-15,31.2],[1,0,0],[0,1,0],20,30,this.showLabels && bolts<.95,[0,0,31.2]);
-        // Separate cam locks move from the floor into the transverse leg bore.
-        const target=[cx,cz+sign*24,185];
-        const cc=mix(floorPoint(-280+i*85,240,3),target,cams);
-        const angle=sign*Math.PI/2*cams;
-        const ct=p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)];
-        this.partKind="cam";
-        if(cams>=.999) {
-          // The barrel sits inside the bore; only its flush slotted face shows.
-          const faceTransform=p=>ct([p[0],p[1],3.15+(p[2]||0)]);
-          const n=[0,sign,0];
-          this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,n);
-          const angle=this.camTurns[i]*Math.PI;
-          this.faces.push({points:[faceTransform([Math.cos(angle)*12,Math.sin(angle)*12,.2]),faceTransform([-Math.cos(angle)*12,-Math.sin(angle)*12,.2])],color:'ink',stroke:true,weight:2.2,normal:n,kind:'cam'});
-        } else this.cylinder(ct,18,6,this.camTurns[i]*Math.PI);
-        this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels && cams<.8);
-        // Installed cams expose an actual HTML button on the slotted face.
-        const u=[sign,0,0], v=[0,0,-1], id=p=>p;
-        this.control(this.camButtons[i],id,[cx-sign*21,cz+sign*27.3,206],u,v,42,42,a>=.8);
+        this.control(this.labels[1+i],bt,[-10,-15,31.2],[1,0,0],[0,1,0],20,30,this.showLabels&&exposedTop>=top-.01,[0,0,31.2]);
+        const target=[-cx,cz+sign*24,55];
+        const cc=mix(floorPoint(-280+i*85,240,3),target,cams), angle=sign*Math.PI/2*cams;
+        const ct=wrap(p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)]);
+        this.partKind='cam'; this.partIndex=9+i;
+        if(cams>=.999){
+          const faceTransform=p=>ct([p[0],p[1],3.15+(p[2]||0)]), zero=ct([0,0,0]);
+          const normal=ct([0,0,1]).map((v,j)=>v-zero[j]);
+          this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,normal);
+          const slot=this.camTurns[i]*Math.PI;
+          this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:'ink',stroke:true,weight:2.2,normal,kind:'cam',partIndex:9+i});
+        }else this.cylinder(ct,18,6,this.camTurns[i]*Math.PI);
+        this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels&&cams<.8);
+        this.control(this.camButtons[i],ct,[-21,-21,3.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,3.3]);
       }
+    }
+    drawGroupOutlines() {
+      const ctx=this.ctx;
+      for(const [kind,legend]of Object.entries(this.groupLegends)){
+        const shown=this.amount<.16&&this.found?.[kind];legend.hidden=!shown;if(!shown)continue;
+        const points=this.faces.filter(f=>f.kind===kind&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
+        if(!points.length)continue;
+        const left=Math.min(...points.map(p=>p[0]))-10,right=Math.max(...points.map(p=>p[0]))+10,top=Math.min(...points.map(p=>p[1]))-12,bottom=Math.max(...points.map(p=>p[1]))+10;
+        ctx.save();ctx.globalAlpha=1-smooth((this.amount-.04)/.12);
+        ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.5;ctx.shadowColor=this.colors.success;ctx.shadowBlur=7;
+        ctx.beginPath();ctx.roundRect(left,top,right-left,bottom-top,10);ctx.stroke();ctx.shadowBlur=0;
+        const x=(left+right)/2-65,y=top-12;
+        if(this.native){ctx.translate(x,y);const matrix=ctx.drawElementImage(legend,0,0,130,24);if(matrix)legend.style.transform=matrix.toString();}
+        ctx.restore();
+      }
+    }
+    drawPieceFocus() {
+      if(this.focusedPart===null)return;
+      const points=this.faces.filter(f=>f.partIndex===this.focusedPart&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+      if(points.length<3)return;
+      const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+      const half=items=>{const hull=[];for(const p of items){while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),p)<=0)hull.pop();hull.push(p);}return hull;};
+      const lower=half(points),upper=half([...points].reverse());lower.pop();upper.pop();const hull=[...lower,...upper],ctx=this.ctx;
+      ctx.save();ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
+      ctx.strokeStyle=this.colors.white;ctx.lineWidth=7;ctx.stroke();
+      ctx.strokeStyle=this.colors.focus;ctx.lineWidth=3;ctx.setLineDash([7,4]);ctx.stroke();ctx.restore();
     }
     draw() {
       if(!this.width || !this.height) return;
       this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      const all=this.faces.flatMap(f=>f.points.map(p=>this.raw(p)));
-      const minX=Math.min(...all.map(p=>p[0])),maxX=Math.max(...all.map(p=>p[0])),minY=Math.min(...all.map(p=>p[1])),maxY=Math.max(...all.map(p=>p[1]));
-      const padding=24;
-      this.scale=Math.min((this.width-2*padding)/(maxX-minX),(this.height-2*padding)/(maxY-minY));
-      this.ox=(this.width-(minX+maxX)*this.scale)/2; this.oy=(this.height-(minY+maxY)*this.scale)/2;
+      // A single camera envelope covers every assembly phase and every yaw.
+      // Its scale never follows the current bounding box, so orbiting cannot zoom.
+      if(!TableScene.frameBounds){
+        const amount=this.amount, labels=this.labels, buttons=this.camButtons;
+        this.labels=[];this.camButtons=[];
+        let extent=0,lower=Infinity,upper=-Infinity;
+        for(let step=0;step<=100;step++){
+          this.amount=step/100;this.build();
+          for(const f of this.faces)for(const p of f.points){
+            const radius=Math.hypot(p[0],p[1])*Math.SQRT2;
+            extent=Math.max(extent,.86*radius);
+            lower=Math.min(lower,-this.elevation*radius-p[2]);
+            upper=Math.max(upper,this.elevation*radius-p[2]);
+          }
+        }
+        TableScene.frameBounds={extent,lower,upper};
+        this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
+        this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
+      }
+      const {extent,lower,upper}=TableScene.frameBounds, padding=24;
+      this.scale=Math.min((this.width-2*padding)/(2*extent),(this.height-2*padding)/(upper-lower));
+      this.ox=this.width/2;this.oy=(this.height-(lower+upper)*this.scale)/2;
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);
+      for(const f of this.faces)f.depth=depth(f);
+      const partDepth=new Map();
+      for(const f of this.faces){if(!partDepth.has(f.partIndex))partDepth.set(f.partIndex,[]);partDepth.get(f.partIndex).push(...f.points.map(p=>this.raw(p)[2]));}
+      for(const [part,values]of partDepth)partDepth.set(part,(Math.min(...values)+Math.max(...values))/2);
       this.faces.sort((a,b)=>{
         // Once raised, the solid tabletop is above every other part. Painting
         // it last prevents large-face centroid sorting exposing hidden joints.
-        if(this.amount>=.2 && (a.kind==='tabletop')!==(b.kind==='tabletop'))return a.kind==='tabletop'?1:-1;
-        return depth(a)-depth(b);
+        if(this.amount>=.18 && (a.kind==='tabletop')!==(b.kind==='tabletop'))return (a.kind==='tabletop'?1:-1)*(this.topInFront?1:-1);
+        if(a.partIndex!==b.partIndex)return partDepth.get(a.partIndex)-partDepth.get(b.partIndex);
+        return a.depth-b.depth;
       });
       for(const face of this.faces) {
         if(face.el) {
@@ -165,10 +266,12 @@
         ctx.beginPath();face.points.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});
         if(!face.stroke||face.closed)ctx.closePath();
         if(!face.stroke){ctx.fillStyle=this.colors[face.color];ctx.fill();}
-        if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();}
+        if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();
+          if(!face.stroke&&this.found?.[face.kind]){ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.8;ctx.stroke();}}
       }
+      this.drawGroupOutlines();this.drawPieceFocus();
     }
   }
   window.TableScene=TableScene;
-  const teaser=document.getElementById('teaser');if(teaser)new TableScene(teaser,{amount:.65});
+  const teaser=document.getElementById('teaser');if(teaser)new TableScene(teaser,{amount:1});
 })();

@@ -46,12 +46,13 @@ footer a { text-decoration: none; font-weight: 700; }
 .page-heading { display: flex; flex-direction: column; gap: 24px; margin-bottom: 32px; }
 .page-heading h1 { font-size: clamp(32px, 4vw, 48px); margin: 12px 0; }
 .name-heading button { display: grid; perspective: 600px; padding: 0; border: 0; background: transparent; color: var(--color-ink); font: inherit; font-weight: inherit; letter-spacing: inherit; line-height: inherit; text-align: start; max-width: 100%; }
-.name-heading button span { grid-area: 1 / 1; transition: transform 260ms var(--ease-out), opacity 260ms var(--ease-out); backface-visibility: hidden; }
+.name-heading button { inline-size: min(100%, 12ch); min-block-size: 1.12em; position: relative; }
+.name-heading button span { grid-area: 1 / 1; transition: transform 650ms var(--ease-in-out), opacity 650ms var(--ease-in-out); backface-visibility: hidden; }
 .name-english { opacity: 0; transform: rotateX(-80deg) translateY(8px); }
 [data-translated=true] .name-english { opacity: 1; transform: rotateX(0) translateY(0); }
 [data-translated=true] .name-swedish { opacity: 0; transform: rotateX(80deg) translateY(-8px); }
 .name-tools { display: flex; flex-wrap: wrap; gap: 8px 20px; }
-.page-heading .translation-status { font-size: 11px; min-height: 32px; max-width: 62ch; }
+.page-heading .translation-status { font-size: 11px; block-size: 5em; max-width: 62ch; overflow: auto; }
 .page-heading p:not(.eyebrow) { color: var(--color-muted); }
 .progress-summary { width: 190px; flex-shrink: 0; color: var(--color-muted); font-size: 13px; }
 progress { display: block; appearance: none; border: 0; height: 4px; width: 100%; margin-top: 12px; background: var(--color-rule); }
@@ -181,3 +182,19 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 }
 @media (max-width: 380px) { .site-header { padding-inline: 16px; gap: 12px; } .site-header .wordmark { font-size: 19px; } .site-header a { font-size: 12px; } .assembly-main, .index-main { padding-inline: 16px; } .guide { padding: 20px; } .assembly-controls { gap: 12px; margin-inline: 16px; } .scene-wrap { height: 350px; } .demo-copy { padding: 24px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+/* Completion changes paint, never the size or position of a packing-list row. */
+.packing-list tr { transition: background-color 450ms ease, color 450ms ease; }
+.packing-list tr[data-complete=true] { background: color-mix(in oklch, var(--color-success) 10%, transparent); }
+.packing-list tr[data-complete=true] th { font-weight: 700; }
+.canvas-group[data-complete=true] .part-label, .part-label[data-complete=true] { background: color-mix(in oklch, var(--color-success) 18%, var(--color-white)); border-color: var(--color-success); box-shadow: inset 0 0 0 2px var(--color-success); }
+.name-heading button span { white-space: nowrap; }
+
+/* Native controls keep their semantics; their complete 3D piece shows focus. */
+#assembly[data-native=true] .part-label:focus-within,
+#assembly[data-native=true] :focus-visible { outline: none; }
+.group-legend { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 130px; height: 24px; padding: 3px 8px; background: var(--color-white); color: var(--color-success); border: 1px solid color-mix(in oklch, var(--color-success) 45%, transparent); border-radius: 20px; font: 600 11px/16px var(--font-body); text-align: center; }
+.packing-list tr[data-complete=true] { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); animation: group-ready 800ms ease-out; }
+@keyframes group-ready { from { box-shadow: inset 0 0 0 2px var(--color-success), 0 0 16px color-mix(in oklch, var(--color-success) 25%, transparent); } to { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); } }
+@media (min-width: 1000px) { .scene-wrap { height: clamp(520px, 70vh, 760px); } }
+@media (prefers-reduced-motion: reduce) { .packing-list tr[data-complete=true] { animation: none; } }
