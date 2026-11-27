@@ -30,7 +30,7 @@
   function updatePlay() { const html = frame !== null ? '<span aria-hidden="true">Ⅱ</span> Pause' : preview >= 99.9 ? '<span aria-hidden="true">↶</span> Explode' : '<span aria-hidden="true">▶</span> Assemble'; if($('play').innerHTML!==html)$('play').innerHTML=html; }
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
-  const tourAngle=value=>180*smooth((value-86)/4);
+  const tourAngle=value=>180*smooth((value-86)/4)-90*smooth((value-96)/4);
   const timeline=[[0,0],[70,10000],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
   function mapTimeline(value,inverse=false){
     const x=inverse?1:0,y=1-x;
@@ -71,7 +71,11 @@
     if(value>=99.999&&(!state.parts.every(Boolean)||!state.completed.every(Boolean))){state.parts.fill(true);state.completed.fill(true);state.step=3;render();save();announce('Table assembled. All parts and steps are complete.');}
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
     let camera=null;
-    if(tourStart&&!state.manual){const settle=smooth(Math.abs(value-tourStart.value)/8);camera=tourAngle(value)+tourStart.offset*(1-settle);setRotation(camera,false);}
+    if(tourStart){
+      if(state.manual){const delta=((90-tourStart.angle+540)%360)-180;camera=tourStart.angle+delta*smooth((value-96)/4);}
+      else{const settle=smooth(Math.abs(value-tourStart.value)/8);camera=tourAngle(value)+tourStart.offset*(1-settle);}
+      setRotation(camera,false);
+    }else if(value>=99.999){camera=90;setRotation(camera,false);}
     scene.setFrame(value / 100, state.camTurns,camera); renderAssemblyLegend(); updatePlay();
     $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<70?'Lower each leg onto its bolt':value<80?'Fit the cam locks':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
   }
@@ -95,7 +99,7 @@
   }
   function animateTo(target) {
     stop();
-    tourStart=state.manual?null:{value:preview,offset:Number($('rotation-range').value)-tourAngle(preview)};
+    tourStart={angle:Number($('rotation-range').value),value:preview,offset:Number($('rotation-range').value)-tourAngle(preview)};
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { setPreview(target); tourStart=null;return; }
     const fromTime=mapTimeline(preview),toTime=mapTimeline(target),started=performance.now(),duration=Math.max(300,Math.abs(toTime-fromTime));
     function tick(now) { const t=Math.min(1,(now-started)/duration);setPreview(mapTimeline(fromTime+(toTime-fromTime)*t,true));if(t<1)frame=requestAnimationFrame(tick);else{frame=null;tourStart=null;updatePlay();} }

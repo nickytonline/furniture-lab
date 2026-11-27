@@ -262,7 +262,7 @@ test('automatic tour tightens visible inner pair, rotates, tightens the other pa
   app.tick(21300);assert.equal(app.scene.camTurns[2],1);
   app.tick(22800);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
   app.tick(24050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
-  app.tick(25300);assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
+  app.tick(25300);assert.equal(app.elements['rotation-range'].value,'90');assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
   assert.deepEqual(app.paintMutations,[]);
 });
 
@@ -270,7 +270,7 @@ test('automatic tour tightens visible inner pair, rotates, tightens the other pa
 test('finished tabletop control reads left to right from either tour viewpoint',()=>{
  const app=boot(),scene=app.scene;
  scene.setAmount(1);
- for(const angle of [0,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
+ for(const angle of [0,90,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
 });
 
 test('cams enter inner bores without crossing solid leg walls and remain visible for tightening',()=>{
