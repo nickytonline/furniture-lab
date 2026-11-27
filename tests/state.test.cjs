@@ -295,3 +295,13 @@ test('piece focus uses focus-visible so pointer selection does not leave a keybo
  input.matches=()=>false;app.elements['label-leg-1'].dispatch('focusin',{target:input});outlines=0;app.scene.drawPieceFocus();assert.equal(outlines,0);
  input.matches=()=>true;app.scene.drawPieceFocus();assert.equal(outlines,2,'slim solid outline with a contrasting underlay');ctx.stroke=previous;
 });
+
+
+test('all four underside sockets and all four loose cam bores are visible',()=>{
+ const app=boot(),scene=app.scene;
+ const bores=scene.faces.filter(f=>f.kind==='leg'&&f.color==='hole');assert.equal(new Set(bores.map(f=>f.partIndex)).size,4);
+ scene.setAmount(.18);
+ const sockets=scene.faces.filter(f=>f.kind==='tabletop'&&f.color==='hole');assert.equal(sockets.length,4);
+ function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;}return result;}
+ for(const f of sockets){const p=f.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/f.points.length),[0,0,0]),center=scene.project(p);assert.ok(!scene.faces.slice(scene.faces.indexOf(f)+1).filter(face=>!face.stroke).some(face=>inside(center,face.points.map(p=>scene.project(p)))),'socket is not covered by the label or tabletop');}
+});

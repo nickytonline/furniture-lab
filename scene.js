@@ -124,7 +124,7 @@
         const b=[-a[0],-a[1],a[2]]; this.faces.push({points:[t(a),t(b)],color:'ink',stroke:true,weight:3,kind:this.partKind,partIndex:this.partIndex});
       }
     }
-    disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal); }
+    disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal);this.faces.at(-1).decal=true; }
     control(el,t,origin,u,v,width,height,enabled=true,sortCenter=null) {
       if(!el) return;
       const o=t(origin), p=t(add(origin,u)), q=t(add(origin,v));
@@ -153,7 +153,8 @@
       this.cube(tt,284,196,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
       const topOrigin=tt([0,0,0]),topRight=tt([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
-      this.control(this.labels[0],tt,[-readDirection*118,-readDirection*topSide*50,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],236,100,this.showLabels,[0,0,topSide*10.2]);
+      const labelWidth=topSide<0?180:236,labelHeight=topSide<0?76:100;
+      this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2]);
       // Four sockets remain visible on the underside while the bolts approach.
       if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),12,'hole');
       this.topInFront=visible(tt,[0,0,1]);
@@ -164,12 +165,13 @@
         const cams=clamp((a-.70-i*.012)/.064);
         const legCenter=mix(floorPoint(320,-230+i*150,27),[-cx,cz,208],travel);
         legCenter[2]-=78*seat;
-        const lt=wrap(transform(legCenter,-Math.PI/5*(1-travel),Math.PI/2+Math.PI/2*travel));
+        const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-travel),Math.PI/2+Math.PI/2*travel));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,54,54,220);
         // The axial bore receives the bolt; the transverse bore receives the cam.
-        if(seat<.999)this.disk(p=>lt([p[0],p[1],110.15]),13,'hole');
+        if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],110.15]),13,'hole');
         const side=visible(lt,[0,1,0])?1:-1;
-        this.control(this.labels[5+i],lt,[-side*23,side*27.2,-105],[0,0,1],[side,0,0],124,46,this.showLabels,[0,side*27.2,0]);
+        const legOrigin=lt([0,0,0]),legAlong=lt([0,0,1]),legDirection=this.raw(legAlong.map((v,j)=>v-legOrigin[j]))[0]<-.01?-1:1;
+        this.control(this.labels[5+i],lt,[-legDirection*side*23,side*27.2,legDirection>0?-105:19],[0,0,legDirection],[side*legDirection,0,0],124,46,this.showLabels,[0,side*27.2,0]);
         const bore=p=>lt([p[0],sign*27.15,75+p[1]]);
         if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
         // A bolt moves over its socket, then visibly turns while threading down.
@@ -283,6 +285,7 @@
         if(owner(a)!==owner(b))return partDepth.get(owner(a))-partDepth.get(owner(b));
         if(a.partIndex!==b.partIndex)return (a.kind==='cam'?1:-1);
         if(Boolean(a.el)!==Boolean(b.el))return a.el?1:-1;
+        if(Boolean(a.decal||a.stroke)!==Boolean(b.decal||b.stroke))return a.decal||a.stroke?1:-1;
         return a.depth-b.depth;
       });
       for(const face of this.faces) {
