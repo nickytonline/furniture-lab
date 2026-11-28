@@ -264,7 +264,6 @@
         const bottom=bc[2]-31, top=bc[2]+31;
         const exposedBottom=boltT>=.32?Math.max(20,bottom):bottom;
         const exposedTop=travel>=.999?Math.min(top,legCenter[2]-legHalf):top;
-        const bt=wrap(transform(bc,screwAngle));
         this.partKind='bolt'; this.partIndex=1+i;
         if(exposedTop>exposedBottom+.001){
           // End the shaft beneath the head. Coplanar shaft/head caps swap paint
@@ -278,7 +277,16 @@
           if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screwAngle)),12,4,0);
         }
         const driving=boltT>.32&&boltT<1;
-        this.control(this.labels[1+i],bt,[-6,-9,31.2],[1,0,0],[0,1,0],12,18,this.showLabels&&!driving&&exposedTop>=top-.01,[0,0,31.2]);
+        if(this.showLabels&&!driving&&exposedTop>=top-.01){
+          // A camera-facing caption sits below the whole screw, leaving its
+          // head and slot clear and keeping the text upright during orbiting.
+          const anchor=wrap(transform(bc))([0,0,-31]);
+          const c=Math.cos(this.yaw),s=Math.sin(this.yaw);
+          const right=[(c-s)/(2*.86),-(s+c)/(2*.86),0],down=[0,0,-1/this.verticalScale];
+          const bottomY=Math.max(...this.faces.filter(f=>f.partIndex===1+i&&!f.stroke).flatMap(f=>f.points.map(p=>this.raw(p)[1])));
+          const origin=add(anchor,add(mul(right,-28),mul(down,bottomY-this.raw(anchor)[1]+6)));
+          this.control(this.labels[1+i],p=>p,origin,right,down,56,32,true,anchor);
+        }
         if(a>=.18+i*.06&&a<.18+(i+1)*.06){
           const [previousX,previousY]=corners[Math.max(0,i-1)];
           const toolCenter=mix(add(assemblyOrigin,[-previousX,previousY,151]),add(assemblyOrigin,[-cx,cz,151]),smooth(boltT/.32));
@@ -325,7 +333,7 @@
         const slot=mouth+Math.PI/2;
         this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
         const camRead=this.raw(ct([0,0,1]).map((v,j)=>v-zero[j]))[0]>=0?1:-1;
-        this.control(this.labels[9+i],ct,[-camRead*8,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,16,this.showLabels&&cams<.8);
+        this.control(this.labels[9+i],ct,[-camRead*12,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,24,this.showLabels&&cams<.8);
         this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,front+.3]);
         if(this.camTool?.index===i&&a>=.8&&a<=.96){
           const progress=this.camTool.progress;
@@ -439,7 +447,7 @@
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
       // Fit the visible arrangement proportionally and favor the top of the panel.
       // This also keeps the active screwdriver inside smaller laptop canvases.
-      const bounds=this.faces.flatMap(f=>f.points.map(p=>this.raw(p)));
+      const bounds=this.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>this.raw(p)));
       const left=Math.min(...bounds.map(p=>p[0])),right=Math.max(...bounds.map(p=>p[0]));
       const top=Math.min(...bounds.map(p=>p[1])),bottom=Math.max(...bounds.map(p=>p[1]));
       const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);

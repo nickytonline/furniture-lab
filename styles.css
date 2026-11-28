@@ -74,13 +74,13 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .tabletop-label input[type=checkbox] { width: 30px; height: 30px; }
 .leg-label { width: 124px; height: 46px; padding: 4px; gap: 8px; flex-direction: row; justify-content: center; background: var(--color-wood-side); font-size: 17px; }
 .leg-label small { display: none; }
-[id^=label-stud-] { width: 20px; height: 30px; flex-direction: column; padding: 0; font-size: 9px; }
+.hardware-label[id^=label-stud-] { width: 56px; height: 32px; flex-direction: row; padding: 0; font-size: 24px; line-height: 1.2; text-align: center; }
 [id^=label-stud-] input[type=checkbox] { width: 14px; height: 14px; }
 .leg-label strong { font-size: 29px; line-height: 1; }
 .leg-label small { font-size: 12px; }
 .leg-label input[type=checkbox] { width: 24px; height: 24px; }
 .hardware-label { width: 24px; height: 38px; padding: 2px; gap: 0; flex-direction: column; justify-content: center; background: transparent; border: 0; font-size: 11px; }
-[id^=label-cam-] { width: 28px; height: 16px; padding: 1px; gap: 2px; flex-direction: row; font-size: 8px; background: var(--color-metal-light); }
+[id^=label-cam-] { width: 28px; height: 24px; padding: 1px; gap: 2px; flex-direction: row; font-size: 16px; line-height: 1.2; background: var(--color-metal-light); }
 [id^=label-cam-] input[type=checkbox] { width: 10px; height: 10px; }
 .parts-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 20px; padding: 0 16px 8px; font-size: 12px; color: var(--color-muted); }
 .scene-description { min-height: 40px; text-align: center; font-size: 12px; color: var(--color-muted); padding: 8px 20px; }
@@ -214,7 +214,8 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .scene-wrap { flex: 1 1 0; height: auto; min-height: 60px; }
 .drawing-toolbar { padding: 6px 12px; gap: 4px 12px; flex-wrap: wrap; }
 .drawing-toolbar > span { flex: 1 1 180px; }
-.drawing-toolbar .toggle { white-space: nowrap; min-height: 30px; }
+.drawing-options { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 16px; padding: 0 12px 10px; font-size: 12px; color: var(--color-muted); }
+.drawing-options .toggle { white-space: nowrap; min-height: 30px; }
 .drawing-panel > .scene-description, .preview-note { position: absolute; width: 1px; height: 1px; padding: 0; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 .parts-key { padding: 4px 12px; min-height: 26px; }
 .assembly-controls { flex-wrap: nowrap; gap: 12px; margin: 0 12px; padding-top: 8px; }
@@ -258,7 +259,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-actions { gap: 8px; }
 .step-actions .button { min-height: 36px; padding: 6px 8px; font-size: 12px; }
 .saved-note { font-size: 10px; margin-top: 8px; }
-.screwdriver-label { width: 42px; height: 18px; padding: 1px 2px; gap: 3px; background: var(--color-metal-light); border: 0; font-size: 9px; }
+.screwdriver-label { width: 42px; height: 18px; padding: 1px 2px; gap: 3px; background: var(--color-metal-light); border: 0; font-size: 18px; line-height: 1; }
 .screwdriver-label input[type=checkbox] { width: 12px; height: 12px; }
 /* Keep native checkbox semantics and keyboard focus without a visible box. */
 .part-label input[type=checkbox] { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

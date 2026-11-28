@@ -33,7 +33,7 @@
   const camViewAngle=5;
   const tourAngle=value=>camViewAngle*smooth((value-65)/5)+180*smooth((value-86)/4)-(camViewAngle+90)*smooth((value-96)/4);
   // Give each screwdriver pass time to seat, turn, and lift away.
-  const timeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,26100],[83,27600],[86,29100],[90,30900],[93,32400],[96,33900],[100,36400]];
+  const timeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,33600],[83,35100],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
   const camStarts=[80,83,90,93];
   const camDrive=progress=>smooth((progress-.15)/.70);
   function mapTimeline(value,inverse=false){

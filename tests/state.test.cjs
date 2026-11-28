@@ -96,6 +96,27 @@ test('floor controls do not overlap each other',()=>{
   assert.ok(bounds('cam').top-24>bounds('bolt').bottom+10,'cam legend clears the bolt outline');
 });
 
+test('screw captions stay upright below their screws and toggling labels never reframes the parts',()=>{
+  const app=boot(),scene=app.scene;
+  for(const angle of [0,45,90,180,270]){
+    scene.setRotation(angle);
+    for(let i=1;i<=4;i++){
+      const label=scene.faces.find(f=>f.el?.id===`label-stud-${i}`);
+      const body=scene.faces.filter(f=>f.partIndex===i&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
+      const box=label.points.map(p=>scene.project(p));
+      assert.ok(Math.min(...box.map(p=>p[1]))>Math.max(...body.map(p=>p[1])),'caption is below the entire screw');
+      const o=scene.project(label.o),right=scene.project(label.p),down=scene.project(label.q);
+      assert.ok(right[0]>o[0]&&Math.abs(right[1]-o[1])<1e-8&&down[1]>o[1]&&Math.abs(down[0]-o[0])<1e-8,'caption remains upright through camera rotation');
+    }
+    for(const amount of [0,.42,.65,.8,1]){
+      scene.setAmount(amount);const frame=[scene.scale,scene.ox,scene.oy];
+      app.check('show-labels',false);assert.deepEqual([scene.scale,scene.ox,scene.oy],frame);
+      app.check('show-labels',true);assert.deepEqual([scene.scale,scene.ox,scene.oy],frame);
+    }
+    scene.setAmount(0);
+  }
+});
+
 test('partial inventory updates exact counts and persists',()=>{
   const app=boot();app.check('part-leg-4');app.check('part-stud-4');app.check('part-cam-2');
   assert.equal(app.elements['legs-count'].textContent,'1 of 4');assert.equal(app.elements['studs-count'].textContent,'1 of 4');assert.equal(app.elements['cams-count'].textContent,'1 of 4');
@@ -299,7 +320,7 @@ test('camera fits the current arrangement proportionally and keeps spare space b
   app.click('zoom-view');assert.equal(scene.scale,scale);
   for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.8,.42,0])for(const angle of [0,30,90,135,180,270]){
     scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.elevation,elevation);
-    const points=scene.faces.flatMap(f=>f.points.map(p=>scene.project(p)));
+    const points=scene.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
     const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
     assert.ok(top<=scene.height-bottom+1e-8,'extra space is below the parts');
     const width=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
@@ -493,20 +514,20 @@ test('screwdriver seats in each cam slot before automatic and manual turns, then
     }
   };
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
-  for(const [index,start] of [26100,27600,30900,32400].entries()){
+  for(const [index,start] of [33600,35100,38400,39900].entries()){
     for(const offset of [75,300,750,1200,1425]){
       app.tick(start+offset);check(app.scene,index,offset>=300&&offset<=1200);
       if(offset===75)assert.equal(app.scene.camTurns[index],0,'cam waits for the blade');
       if(offset===1425)assert.equal(app.scene.camTurns[index],1,'cam stops before the blade withdraws');
     }
   }
-  app.tick(33900);assert.equal(app.scene.camTool,null);assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool disappears after the final cam');
-  const manual=boot({reducedMotion:false});manual.inventory();manual.click('manual-assembly');manual.tick(26100);
+  app.tick(41400);assert.equal(app.scene.camTool,null);assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool disappears after the final cam');
+  const manual=boot({reducedMotion:false});manual.inventory();manual.click('manual-assembly');manual.tick(33600);
   manual.joints[2].dispatch('click');manual.click('tighten-selected');
-  manual.tick(26150);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],0);
-  manual.tick(26550);check(manual.scene,2,true);assert.ok(Math.abs(manual.scene.camTurns[2]-.25)<1e-8);
-  manual.tick(26950);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],.5);
-  manual.tick(27000);assert.equal(manual.scene.camTool,null);
+  manual.tick(33650);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],0);
+  manual.tick(34050);check(manual.scene,2,true);assert.ok(Math.abs(manual.scene.camTurns[2]-.25)<1e-8);
+  manual.tick(34450);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],.5);
+  manual.tick(34500);assert.equal(manual.scene.camTool,null);
 });
 
 test('optional magnifier follows the whole canvas smoothly and preserves native controls',()=>{
@@ -557,14 +578,18 @@ test('automatic tour tightens visible inner pair, rotates, tightens the other pa
   app.tick(2800);assert.equal(app.scene.amount,.18,'tabletop finishes flipping before the slower screwdriver sequence');
   app.tick(10200);assert.equal(app.scene.amount,.30,'slower screw fitting leaves time to turn the deeper screws');
   app.tick(17600);assert.equal(app.scene.amount,.42,'all screws are fitted after the extended sequence');
-  app.tick(27600);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
-  app.tick(29100);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
-  app.tick(30000);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
-  app.tick(30900);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
-  app.tick(32400);assert.equal(app.scene.camTurns[2],1);
-  app.tick(33900);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
-  app.tick(35150);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
-  app.tick(36400);assert.equal(app.elements['rotation-range'].value,'90');assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
+  app.tick(21600);assert.equal(app.scene.amount,.56,'leg assembly starts after cam insertion');
+  app.tick(24600);assert.equal(app.scene.amount,.62,'the first leg takes three seconds');
+  app.tick(27600);assert.equal(app.scene.amount,.68,'the second leg gets the same time');
+  app.tick(33600);assert.equal(app.scene.amount,.8,'all four legs take twelve seconds');
+  app.tick(35100);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
+  app.tick(36600);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
+  app.tick(37500);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(38400);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
+  app.tick(39900);assert.equal(app.scene.camTurns[2],1);
+  app.tick(41400);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
+  app.tick(42650);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
+  app.tick(43900);assert.equal(app.elements['rotation-range'].value,'90');assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
   assert.deepEqual(app.paintMutations,[]);
 });
 
