@@ -422,8 +422,8 @@
       const mask=this.outlineMask.getContext('2d'),ring=this.outlineRing.getContext('2d');
       mask.setTransform(this.dpr,0,0,this.dpr,-left*this.dpr,-top*this.dpr);mask.fillStyle='#fff';
       for(const polygon of polygons){mask.beginPath();polygon.forEach((p,i)=>i?mask.lineTo(...p):mask.moveTo(...p));mask.closePath();mask.fill();}
-      // Keep checked and interaction rings separate, with a constant gap and
-      // width around the exact silhouette at every zoom/DPR.
+      // Checked, focus, and hover share the same silhouette, gap, and width.
+      // Interaction changes only its color, at every zoom/DPR.
       const expand=radius=>{
         ring.drawImage(this.outlineMask,0,0);
         for(let i=0;i<16;i++){const angle=i*Math.PI/8;ring.drawImage(this.outlineMask,Math.cos(angle)*radius*this.dpr,Math.sin(angle)*radius*this.dpr);}
@@ -437,7 +437,7 @@
     }
     drawPieceFocus() {
       if(this.focusedPart===null||this.focusedElement?.disabled||this.focusedElement?.matches?.(':focus-visible')===false)return;
-      this.drawPartOutline(this.focusedPart,'focus',3,6);
+      this.drawPartOutline(this.focusedPart,'focus',2.5);
     }
     drawPieceHover() {
       if(!this.hoveredPoint)return;
@@ -447,7 +447,7 @@
       const control=this.partControl(this.hoveredPart);
       if(!control||control.disabled)return;
       if(this.hoveredPart===this.focusedPart&&this.focusedElement?.matches?.(':focus-visible')!==false)return;
-      this.drawPartOutline(this.hoveredPart,'accent',1.5,6);
+      this.drawPartOutline(this.hoveredPart,'accent',2.5);
     }
     drawMagnifier() {
       this.magnifier=null;

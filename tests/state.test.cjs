@@ -874,8 +874,11 @@ test('checked, focus, and hover outlines remain independent in native and fallba
     drawn.length=0;app.tick(16);
     assert.deepEqual(partsFor('success'),[5,6]);assert.deepEqual(partsFor('focus'),[5]);assert.deepEqual(partsFor('accent'),[6]);
     const checked=drawn.find(o=>o.color==='success');
-    for(const ring of drawn.filter(o=>o.color==='focus'||o.color==='accent'))assert.ok(ring.gap>checked.gap+checked.width,'interaction ring leaves checked green visible');
-    assert.ok(drawn.find(o=>o.color==='focus').width>drawn.find(o=>o.color==='accent').width,'focus is stronger than hover');
+    for(const ring of drawn.filter(o=>o.color==='focus'||o.color==='accent')){
+      assert.equal(ring.gap,checked.gap,'interaction uses the same gap as checked');
+      assert.equal(ring.width,checked.width,'interaction uses the same stroke as checked');
+      assert.deepEqual(scene.outlineCache.get(`${ring.part}:${ring.color}:2.5:2`).bounds,scene.outlineCache.get(`${ring.part}:success:2.5:2`).bounds,'blue and green trace the identical silhouette');
+    }
     app.elements['label-leg-1'].dispatch('focusout');app.elements['label-leg-2'].dispatch('focusin',{target:app.elements['part-leg-2']});paint();
     assert.deepEqual(partsFor('focus'),[6],'only the current piece has focus');assert.deepEqual(partsFor('accent'),[],'focus takes precedence over hover on the same piece');
     assert.deepEqual(partsFor('success'),[5,6],'changing focus does not uncheck either piece');
