@@ -26,7 +26,7 @@
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const partsForm=$('parts-form');
   const stepView=step=>step===3&&state.completed[3]?100:steps[step].view;
-  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {all:$('all-parts-legend'),bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
+  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
   function stop() { navigationVersion++;stepTransition?.skipTransition();stepTransition=null;if (frame !== null) cancelAnimationFrame(frame); frame = null; tourStart=null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
@@ -143,14 +143,13 @@
   function render() {
     const step = steps[state.step], count = state.completed.filter(Boolean).length;
     const finding=state.step===0;
-    parts.forEach((part, i) => { part.checked = finding&&state.parts[i];part.disabled=!finding; });
+    parts.forEach((part, i) => { part.checked = state.parts[i];part.disabled=!finding; });
     const found = state.parts.filter(Boolean).length;
     for (const [name, values, expected] of [['top', state.parts.slice(0, 1), 1], ['studs', state.parts.slice(1, 5), 4], ['legs', state.parts.slice(5, 9), 4], ['cams', state.parts.slice(9, 13), 4], ['screwdriver', state.parts.slice(13), 1]]) {
       const count = values.filter(Boolean).length;
       $(`${name}-count`).textContent = `${count} of ${expected}`;
       $(`inventory-${name}`).dataset.complete = String(finding&&count === expected);
       const group=name==='top'||name==='screwdriver'?$(`label-${name}`):$(`${name}-group`);group.dataset.complete=String(finding&&count===expected);
-      if(name!=='top'&&name!=='screwdriver')$(`${name}-legend`).textContent=`${name==='studs'?'Screws':name==='cams'?'Cam locks':'Legs'} · ${count} / ${expected} found`;
     }
     $('inventory-summary').textContent = `${found} of ${parts.length} pieces found`;
     $('assemble-legs').disabled = false;
@@ -167,8 +166,7 @@
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { button.disabled=!canGo(i);if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
     $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Drag the slider to move through the assembly.';
-    const selected=finding?state.parts:Array(parts.length).fill(false);
-    scene.setFound({parts:selected,all:selected.every(Boolean),tabletop:selected[0],bolt:selected.slice(1,5).every(Boolean),leg:selected.slice(5,9).every(Boolean),cam:selected.slice(9,13).every(Boolean),screwdriver:selected[13]});
+    scene.setFound({parts:[...state.parts]});
   }
   function go(step,{historyMode='push',transition=state.step===0&&step===1}={}) {
     if(step>0&&state.step===0&&!partsForm.reportValidity())return;

@@ -148,8 +148,8 @@ test('required parts block later steps and scrubbing until Next or explicit auto
   assert.equal(app.steps[2].disabled,true,'verification alone does not unlock leg attachment');
   app.click('next');assert.equal(app.history.state.flatpackStep,1);
   assert.equal(app.elements['step-title'].textContent,'Fit the screws.');
-  assert.ok(partIds.every(id=>!app.elements[id].checked&&app.elements[id].disabled));
-  assert.ok(JSON.parse(app.stored()).parts.every(Boolean),'clearing selection retains the inventory');
+  assert.ok(partIds.every(id=>app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(JSON.parse(app.stored()).parts.every(Boolean),'assembly retains the verified inventory');
   assert.equal(app.elements.progress.value,2,'fitted screws complete step two automatically');
   const automatic=boot();automatic.click('assemble-legs');
   assert.equal(automatic.elements.progress.value,4,'Assemble remains the explicit bypass');
@@ -159,7 +159,7 @@ test('required parts block later steps and scrubbing until Next or explicit auto
   assert.doesNotMatch(html,/id="step-complete"|I’ve completed this step/);
 });
 
-test('Next crossfades verified selection before starting screws and history restores inventory',async()=>{
+test('Next retains verified selection through the crossfade and history restores inventory',async()=>{
   const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();
   assert.equal(app.transitions.length,0,'checking the last item does not start a transition');
   app.click('next');assert.equal(app.transitions.length,1);
@@ -167,7 +167,7 @@ test('Next crossfades verified selection before starting screws and history rest
   const transition=app.transitions[0];transition.update();
   assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
   assert.equal(app.historyEntries[1].url,'#step-2');assert.equal(app.scene.amount,0);
-  assert.ok(partIds.every(id=>!app.elements[id].checked));assert.ok(!app.scene.found.parts.some(Boolean));
+  assert.ok(partIds.every(id=>app.elements[id].checked));assert.ok(app.scene.found.parts.every(Boolean));
   assert.equal(app.elements['step-title'].focused,true);
   app.tick(100);assert.equal(app.scene.amount,0,'assembly waits for the crossfade');
   transition.finish();await Promise.resolve();app.tick(17700);
@@ -250,7 +250,7 @@ test('automatic assembly positions all parts and tightens all four cams',()=>{
   const app=boot();app.inventory();app.click('assemble-legs');
   assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 / 4 tightened');
   assert.equal(app.elements.progress.value,4,'finished assembly completes the booklet');
-  assert.ok(partIds.every(id=>!app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(partIds.every(id=>app.elements[id].checked&&app.elements[id].disabled));
   assert.ok(JSON.parse(app.stored()).parts.every(Boolean));
 });
 
@@ -463,13 +463,13 @@ test('clicking a wood surface toggles its real checkbox exactly once',()=>{
   canvas.dispatch('click',{...location,target:app.elements['part-leg-1']});assert.equal(app.elements['part-leg-1'].checked,true,'native checkbox click is not toggled again');
 });
 
-test('green found outlines appear only during inventory finding',()=>{
+test('green found outlines follow pieces through assembly and reversal',()=>{
   const app=boot(),scene=app.scene,outlined=[];
   const draw=scene.drawPartOutline.bind(scene);
   scene.drawPartOutline=(part,color,...args)=>{if(color==='success')outlined.push(part);draw(part,color,...args);};
   app.check('part-leg-2');assert.ok(outlined.includes(6));
-  for(const amount of [.001,.42,.8,1]){
-    outlined.length=0;scene.setAmount(amount);assert.deepEqual(outlined,[],'assembled pieces have no found-selection outlines');
+  for(const amount of [.001,.42,.65,.8,1,.8,.65,.42,.001]){
+    outlined.length=0;scene.setAmount(amount);assert.deepEqual(outlined,[6],'only the found piece keeps its outline as it moves');
     assert.equal(app.elements['part-leg-2'].checked,true,'inventory progress remains available to assistive technology');
   }
   outlined.length=0;scene.setAmount(0);assert.ok(outlined.includes(6),'inventory outline returns with the loose pieces');
@@ -493,31 +493,28 @@ test('found outlines preserve the screwdriver silhouette and reuse its bitmap wh
   assert.ok(!scene.outlineMask.paths.some(poly=>inside(gap,poly)),'outline silhouette does not bridge that empty space');
   const image=scene.outlineCache.get('13:success:2.5').image;
   scene.drawPartOutline(13,'success',2.5);assert.equal(scene.outlineCache.get('13:success:2.5').image,image,'hover paints reuse the silhouette bitmap');
+  scene.setFrame(.8,[0,0,0,0],null,{index:0,progress:.02});scene.drawPartOutline(13,'success',2.5);
+  const approaching=scene.outlineCache.get('13:success:2.5');
+  scene.setFrame(.8,[0,0,0,0],null,{index:0,progress:.10});scene.drawPartOutline(13,'success',2.5);
+  const engaged=scene.outlineCache.get('13:success:2.5');
+  assert.notEqual(engaged.image,approaching.image,'moving the driver refreshes its outline before the cam starts turning');
+  assert.notDeepEqual(engaged.bounds,approaching.bounds,'the outline follows the approaching driver');
 });
 
-test('focus follows the physical piece and completed groups draw their legend',()=>{
+test('focus follows the piece without completed-group messages in any view',()=>{
   const app=boot();app.elements['label-leg-3'].dispatch('focusin');assert.equal(app.scene.focusedPart,7);
   app.elements['label-leg-3'].dispatch('focusout');assert.equal(app.scene.focusedPart,null);
   for(let i=1;i<=4;i++)app.check(`part-leg-${i}`);
-  assert.ok(app.painted.some(p=>p.id==='legs-legend'));assert.equal(app.elements['legs-legend'].textContent,'Legs · 4 / 4 found');
-  assert.ok(!app.painted.some(p=>p.id==='studs-legend'));assert.equal(app.scene.found.leg,true);
-  app.painted.length=0;app.check('part-leg-2',false);assert.ok(!app.painted.some(p=>p.id==='legs-legend'));
-  app.inventory();app.painted.length=0;
-  const outlines=[];app.scene.ctx.roundRect=(...bounds)=>outlines.push(bounds);
-  app.scene.drawGroupLegends();
-  assert.deepEqual(app.painted.map(p=>p.id),['all-parts-legend'],'complete inventory has just one legend');
-  assert.equal(outlines.length,0,'group legends do not add a loose rectangular outline');
-  for(const amount of [.001,.1,.5,1,.5,.1,.001]){
-    app.painted.length=0;outlines.length=0;app.scene.setAmount(amount);
-    assert.ok(!app.painted.some(p=>p.id.endsWith('-legend')),'no legends during assembly or explosion');
-    assert.equal(outlines.length,0);
+  assert.equal(app.elements['legs-count'].textContent,'4 of 4');
+  app.inventory();
+  for(const amount of [0,.001,.1,.5,1,.5,.1,0]){
+    app.painted.length=0;app.scene.setAmount(amount);
+    assert.ok(!app.painted.some(p=>p.id.endsWith('-legend')),'no group completion message is painted');
   }
-  app.painted.length=0;app.scene.setAmount(0);
-  assert.ok(app.painted.some(p=>p.id==='all-parts-legend'),'shared legend returns when fully laid out');
-  app.painted.length=0;app.check('part-leg-2',false);
-  assert.deepEqual(app.painted.filter(p=>p.id.endsWith('-legend')).map(p=>p.id),['studs-legend','cams-legend'],'unchecking a piece restores only completed group legends');
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.doesNotMatch(html,/class="group-legend"|All 14 pieces found/,'completion messages are absent from the fallback DOM too');
+  app.check('part-leg-2',false);assert.equal(app.elements['legs-count'].textContent,'3 of 4');
 });
-
 
 test('tabletop label rotates continuously and framing stays smooth at the first screw handoff',()=>{
   const {scene}=boot({width:1000,height:650});let previous=null;
@@ -845,6 +842,11 @@ test('piece focus uses focus-visible so pointer selection does not leave a keybo
  const app=boot();const input=app.elements['part-leg-1'];let outlines=0;const ctx=app.scene.ctx,previous=ctx.drawImage;ctx.drawImage=()=>{outlines++;};
  input.matches=()=>false;app.elements['label-leg-1'].dispatch('focusin',{target:input});outlines=0;app.scene.drawPieceFocus();assert.equal(outlines,0);
  input.matches=()=>true;app.scene.drawPieceFocus();assert.equal(outlines,1,'keyboard focus follows the physical silhouette');ctx.drawImage=previous;
+ const focused=[];app.scene.drawPartOutline=(part,color)=>focused.push([part,color]);
+ for(const amount of [0,.3,.65,.82,1]){
+   app.scene.setAmount(amount);focused.length=0;app.scene.drawPieceFocus();
+   assert.deepEqual(focused,[[5,'found-outline']],'keyboard focus remains green throughout assembly');
+ }
 });
 
 

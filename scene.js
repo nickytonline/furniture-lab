@@ -23,8 +23,8 @@
     };
   }
   class TableScene {
-    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {}, zoom = 1 } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
+    constructor(canvas, { labels = [], camButtons = [], amount = 0, zoom = 1 } = {}) {
+      Object.assign(this, { canvas, labels, camButtons, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
       this.ctx = canvas.getContext('2d');
       this.focusedPart=null;
       this.hoveredPart=null;
@@ -401,22 +401,8 @@
       }
       return framingEnvelope={inventory,complete,work:[...support.values()]};
     }
-    drawGroupLegends() {
-      if(this.amount!==0)return;
-      const ctx=this.ctx;
-      for(const [kind,legend]of Object.entries(this.groupLegends)){
-        const shown=this.found?.all?kind==='all':kind!=='all'&&this.found?.[kind];if(!shown)continue;
-        const points=this.faces.filter(f=>(kind==='all'||f.kind===kind)&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
-        if(!points.length)continue;
-        const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0])),top=Math.min(...points.map(p=>p[1]))-12;
-        ctx.save();ctx.globalAlpha=1;
-        const x=(left+right)/2-65,y=top-12;
-        if(this.native){ctx.translate(x,y);ctx.drawElementImage(legend,0,0,130,24);}
-        ctx.restore();
-      }
-    }
     drawPartOutline(part,color,width=2) {
-      const view=[this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns].join(',');
+      const view=[this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns,this.camTool?.index,this.camTool?.progress].join(',');
       if(this.outlineView!==view){this.outlineView=view;this.outlineCache=new Map();}
       const key=`${part}:${color}:${width}`,cached=this.outlineCache.get(key);
       if(cached){this.ctx.drawImage(cached.image,...cached.bounds);return;}
@@ -445,7 +431,7 @@
     }
     drawPieceFocus() {
       if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
-      this.drawPartOutline(this.focusedPart,'accent');
+      this.drawPartOutline(this.focusedPart,'found-outline');
     }
     drawMagnifier() {
       this.magnifier=null;
@@ -533,7 +519,7 @@
       const lastPartFace=new Map(this.faces.map(face=>[face.partIndex,face]));
       for(const face of this.faces) {
         ctx.globalAlpha=face.opacity??1;
-        const selected=this.amount===0&&this.found?.parts?.[face.partIndex]&&lastPartFace.get(face.partIndex)===face;
+        const selected=this.found?.parts?.[face.partIndex]&&lastPartFace.get(face.partIndex)===face;
         if(face.el) {
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
@@ -550,7 +536,7 @@
         if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
       }
       ctx.globalAlpha=1;
-      this.drawGroupLegends();this.drawPieceFocus();this.drawMagnifier();
+      this.drawPieceFocus();this.drawMagnifier();
     }
   }
   window.TableScene=TableScene;

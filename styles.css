@@ -66,7 +66,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .part-label strong { display: block; font-size: 13px; font-weight: inherit; }
 .part-label small { display: block; color: var(--color-muted); font-size: 11px; }
 .part-label, .part-label * { text-decoration: none; }
-.part-label:focus-within { outline: 2px solid var(--color-accent); outline-offset: -3px; }
+.part-label:has(:focus-visible) { outline: 2px solid var(--color-found-outline); outline-offset: -3px; }
 .canvas-group { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .tabletop-label { width: 236px; height: 100px; padding: 16px; gap: 16px; }
 .tabletop-label strong { font-size: 27px; }
@@ -189,7 +189,6 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 /* Native controls keep their semantics; their complete 3D piece shows focus. */
 #assembly[data-native=true] .part-label:focus-within,
 #assembly[data-native=true] :focus-visible { outline: none; }
-.group-legend { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 130px; height: 24px; padding: 3px 0; background: transparent; color: var(--color-success); border: 0; border-radius: 0; font: 600 11px/16px var(--font-body); text-align: center; }
 .packing-list tr[data-complete=true] { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); animation: group-ready 800ms ease-out; }
 @keyframes group-ready { from { box-shadow: inset 0 0 0 2px var(--color-success), 0 0 16px color-mix(in oklch, var(--color-success) 25%, transparent); } to { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); } }
 
@@ -290,5 +289,5 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .drawing-toolbar { font-size: 11px; }
 }
 
-/* Crossfade the inventory selection and instructions before assembly starts. */
+/* Crossfade the instructions before assembly starts, retaining found outlines. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; }
