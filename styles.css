@@ -6,7 +6,7 @@
 html, body { margin: 0; overflow-x: clip; }
 :root { --step-footer-space: 104px; }
 html { scroll-padding-bottom: calc(var(--step-footer-space) + env(safe-area-inset-bottom, 0px)); }
-body { color: var(--color-ink); background: var(--color-paper); font: 16px/1.55 var(--font-body); }
+body { padding-bottom: calc(var(--step-footer-space) + env(safe-area-inset-bottom, 0px)); color: var(--color-ink); background: var(--color-paper); font: 16px/1.55 var(--font-body); }
 button, input { font: inherit; }
 button, a, input, summary { -webkit-tap-highlight-color: transparent; }
 a { color: inherit; text-underline-offset: 4px; }
@@ -259,11 +259,11 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-actions { gap: 8px; }
 .step-actions .button { min-height: 36px; padding: 6px 8px; font-size: 12px; }
 .saved-note { font-size: 10px; margin-top: 8px; }
-/* Outside the guide so navigation stays reachable across the whole workbench. */
-.step-footer { position: sticky; bottom: 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-paper); border-top: 1px solid var(--color-rule); }
-.step-footer .step-actions, .step-footer .saved-note { max-width: 640px; margin-inline: auto; }
+/* A body-level bar avoids the workbench container trapping fixed positioning. */
+.step-footer { position: fixed; inset: auto 0 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-paper); border-top: 1px solid var(--color-rule); }
+.step-footer .step-actions { max-width: 420px; margin-inline: auto 0; }
 .step-footer .step-actions .button { min-height: 44px; font-size: 14px; }
-.step-footer .saved-note { margin-block: 8px 0; font-size: 11px; }
+.step-footer .saved-note { margin: 8px 0 0; font-size: 11px; text-align: right; }
 .screwdriver-label { width: 42px; height: 18px; padding: 1px 2px; gap: 3px; background: var(--color-metal-light); border: 0; font-size: 18px; line-height: 1; }
 .screwdriver-label input[type=checkbox] { width: 12px; height: 12px; }
 /* Keep native checkbox semantics and keyboard focus without a visible box. */
@@ -303,7 +303,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .page-heading { padding-inline: 4px; }
   .page-heading p:not(.eyebrow) { display: none; }
   .progress-summary { width: 110px; font-size: 10px; }
-  .drawing-panel { height: max(410px, calc(100dvh - 140px)); }
+  .drawing-panel { height: max(410px, calc(100dvh - 140px - var(--step-footer-space) - env(safe-area-inset-bottom, 0px))); }
   .drawing-toolbar { font-size: 11px; }
 }
 
