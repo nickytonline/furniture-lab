@@ -4,6 +4,8 @@
 @import url('tokens.css');
 * { box-sizing: border-box; }
 html, body { margin: 0; overflow-x: clip; }
+:root { --step-footer-space: 104px; }
+html { scroll-padding-bottom: calc(var(--step-footer-space) + env(safe-area-inset-bottom, 0px)); }
 body { color: var(--color-ink); background: var(--color-paper); font: 16px/1.55 var(--font-body); }
 button, input { font: inherit; }
 button, a, input, summary { -webkit-tap-highlight-color: transparent; }
@@ -207,7 +209,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .progress-summary { width: 150px; font-size: 11px; }
 .progress-summary progress { margin-top: 6px; }
 .workbench { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
-.drawing-panel { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; height: max(440px, calc(100dvh - 164px)); container: drawing / inline-size; }
+.drawing-panel { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; height: max(440px, calc(100dvh - 164px - var(--step-footer-space) - env(safe-area-inset-bottom, 0px))); container: drawing / inline-size; }
 .scene-wrap { flex: 1 1 0; height: auto; min-height: 60px; }
 .drawing-toolbar { padding: 6px 12px; gap: 4px 12px; flex-wrap: wrap; }
 .drawing-toolbar > span { flex: 1 1 180px; }
@@ -257,6 +259,11 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-actions { gap: 8px; }
 .step-actions .button { min-height: 36px; padding: 6px 8px; font-size: 12px; }
 .saved-note { font-size: 10px; margin-top: 8px; }
+/* Outside the guide so navigation stays reachable across the whole workbench. */
+.step-footer { position: sticky; bottom: 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--color-paper); border-top: 1px solid var(--color-rule); }
+.step-footer .step-actions, .step-footer .saved-note { max-width: 640px; margin-inline: auto; }
+.step-footer .step-actions .button { min-height: 44px; font-size: 14px; }
+.step-footer .saved-note { margin-block: 8px 0; font-size: 11px; }
 .screwdriver-label { width: 42px; height: 18px; padding: 1px 2px; gap: 3px; background: var(--color-metal-light); border: 0; font-size: 18px; line-height: 1; }
 .screwdriver-label input[type=checkbox] { width: 12px; height: 12px; }
 /* Keep native checkbox semantics and keyboard focus without a visible box. */
@@ -268,7 +275,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .guide { grid-column: 2; grid-row: 2; border-top: 0; }
 }
 @container lab (min-width: 1050px) {
-  .workbench { grid-template-columns: 220px minmax(0, 1fr) 248px; height: max(440px, calc(100dvh - 164px)); }
+  .workbench { grid-template-columns: 220px minmax(0, 1fr) 248px; height: max(440px, calc(100dvh - 164px - var(--step-footer-space) - env(safe-area-inset-bottom, 0px))); }
   .drawing-panel { grid-column: 2; grid-row: 1; height: auto; }
   .inventory-panel { grid-column: 1; grid-row: 1; border-bottom: 0; border-right: 1px solid var(--color-rule); overflow-y: auto; }
   .inventory-panel .legend-key, .inventory-panel .packing-help { display: none; }
