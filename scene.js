@@ -236,6 +236,15 @@
       const before=this.faces.length;this.control(...args);
       if(this.faces.length>before)this.faces.at(-1).controlOnly=true;
     }
+    partCaption(el,anchor) {
+      // Keep loose hardware references facing the camera, independently of
+      // the barrel/head orientation. The caption remains a real HTML label.
+      const c=Math.cos(this.yaw),s=Math.sin(this.yaw);
+      const right=[(c-s)/(2*.86),-(s+c)/(2*.86),0],down=[0,0,-1/this.verticalScale];
+      const bottomY=Math.max(...this.faces.filter(f=>f.partIndex===this.partIndex&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.raw(p)[1])));
+      const origin=add(anchor,add(mul(right,-28),mul(down,bottomY-this.raw(anchor)[1]+6)));
+      this.control(el,p=>p,origin,right,down,56,32,true,anchor);
+    }
     build() {
       this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
       const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
@@ -315,11 +324,7 @@
           // A camera-facing caption sits below the whole screw, leaving its
           // head and slot clear and keeping the text upright during orbiting.
           const anchor=wrap(transform(bc))([0,0,-31]);
-          const c=Math.cos(this.yaw),s=Math.sin(this.yaw);
-          const right=[(c-s)/(2*.86),-(s+c)/(2*.86),0],down=[0,0,-1/this.verticalScale];
-          const bottomY=Math.max(...this.faces.filter(f=>f.partIndex===1+i&&!f.stroke).flatMap(f=>f.points.map(p=>this.raw(p)[1])));
-          const origin=add(anchor,add(mul(right,-28),mul(down,bottomY-this.raw(anchor)[1]+6)));
-          this.control(this.labels[1+i],p=>p,origin,right,down,56,32,true,anchor);
+          this.partCaption(this.labels[1+i],anchor);
         }
         if(a>=.18+i*.06&&a<.18+(i+1)*.06){
           const [previousX,previousY]=corners[Math.max(0,i-1)];
@@ -368,8 +373,7 @@
         this.faces.at(-1).decal=true;
         const slot=mouth+Math.PI/2;
         this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
-        const camRead=this.raw(ct([0,0,1]).map((v,j)=>v-zero[j]))[0]>=0?1:-1;
-        this.control(this.labels[9+i],ct,[-camRead*12,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,24,this.showLabels&&cams<.8);
+        if(this.showLabels&&cams<.8)this.partCaption(this.labels[9+i],zero);
         if(a>=.8&&this.camButtons[i]&&!this.camButtons[i].disabled)this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,true,[0,0,front+.3]);
         else if(cams>=.8)this.checkboxControl(this.labels[9+i],ct,[-16,-16,front+.3],[1,0,0],[0,1,0],32,32,true,[0,0,front+.3]);
         if(this.camTool?.index===i&&a>=.8&&a<=.96){

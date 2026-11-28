@@ -105,16 +105,7 @@ test('all fourteen loose parts have independently drawn controls at startup',()=
   for(const id of partIds)assert.equal(app.elements[id].checked,false);
   assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
   assert.equal(app.elements['assemble-legs'].disabled,false);
-  for(let index=0;index<4;index++){
-    const cam=app.scene.faces.find(f=>f.el?.id===`label-cam-${index+1}`),leg=app.scene.faces.find(f=>f.el?.id===`label-leg-${index+1}`);
-    const direction=f=>app.scene.project(f.p).map((v,i)=>v-app.scene.project(f.o)[i]);
-    const a=direction(cam),b=direction(leg);
-    assert.ok(Math.abs(a[0]*b[1]-a[1]*b[0])<1e-8,'cam side controls follow the same diagonal as the legs');
-    const cap=app.scene.faces.find(f=>f.partIndex===9+index&&f.decal);
-    const du=cam.p.map((v,i)=>v-cam.o[i]),dv=cam.q.map((v,i)=>v-cam.o[i]);
-    const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
-    assert.ok(Math.abs(normal.reduce((sum,v,i)=>sum+v*cap.normal[i],0))<1e-8,'HTML is on the barrel side, perpendicular to the slotted end');
-  }
+
 });
 
 test('cam labels restore opaque snapshots after assembly, reversal, and label toggling',()=>{
@@ -156,15 +147,16 @@ test('floor controls do not overlap each other',()=>{
   assert.ok(bounds('cam').top-24>bounds('bolt').bottom+10,'cam legend clears the bolt outline');
 });
 
-test('screw captions stay upright below their screws and toggling labels never reframes the parts',()=>{
+test('hardware captions stay upright below screws and cams through rotation without reframing',()=>{
   const app=boot(),scene=app.scene;
-  for(const angle of [0,45,90,180,270]){
-    scene.setRotation(angle);
-    for(let i=1;i<=4;i++){
-      const label=scene.faces.find(f=>f.el?.id===`label-stud-${i}`);
-      const body=scene.faces.filter(f=>f.partIndex===i&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
+  for(const angle of [0,45,90,135,180,225,270,315]){
+    scene.setAmount(0);scene.setRotation(angle);
+    for(const [kind,offset] of [['stud',0],['cam',8]])for(let i=1;i<=4;i++){
+      const label=scene.faces.find(f=>f.el?.id===`label-${kind}-${i}`);
+      assert.ok(label,`${kind} ${i} has a caption at ${angle} degrees`);
+      const body=scene.faces.filter(f=>f.partIndex===offset+i&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
       const box=label.points.map(p=>scene.project(p));
-      assert.ok(Math.min(...box.map(p=>p[1]))>Math.max(...body.map(p=>p[1])),'caption is below the entire screw');
+      assert.ok(Math.min(...box.map(p=>p[1]))>Math.max(...body.map(p=>p[1])),'caption is below the entire piece');
       const o=scene.project(label.o),right=scene.project(label.p),down=scene.project(label.q);
       assert.ok(right[0]>o[0]&&Math.abs(right[1]-o[1])<1e-8&&down[1]>o[1]&&Math.abs(down[0]-o[0])<1e-8,'caption remains upright through camera rotation');
     }
@@ -630,21 +622,22 @@ test('clicking a wood surface toggles its real checkbox exactly once',()=>{
   canvas.dispatch('click',{...location,target:app.elements['part-leg-1']});assert.equal(app.elements['part-leg-1'].checked,true,'native checkbox click is not toggled again');
 });
 
-test('hovering screw captions highlights their associated pieces in native and fallback views',()=>{
+test('hovering hardware captions highlights their associated pieces in native and fallback views',()=>{
   for(const native of [true,false]){
     const app=boot({native}),scene=app.scene,drawn=[];
     const draw=scene.drawPartOutline.bind(scene);
     scene.drawPartOutline=(part,color,...args)=>{drawn.push([part,color]);draw(part,color,...args);};
-    for(let index=1;index<=4;index++){
-      const label=app.elements[`label-stud-${index}`],face=scene.faces.find(f=>f.el===label);
+    for(const [kind,offset] of [['stud',0],['cam',8]])for(let copy=1;copy<=4;copy++){
+      const index=offset+copy;
+      const label=app.elements[`label-${kind}-${copy}`],face=scene.faces.find(f=>f.el===label);
       const center=face.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/face.points.length),[0,0,0]);
       const [clientX,clientY]=scene.project(center),location={clientX,clientY,target:label};
-      assert.ok(clientY>Math.max(...scene.faces.filter(f=>f.partIndex===index&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)[1]))),'caption hover target is outside the screw body');
+      assert.ok(clientY>Math.max(...scene.faces.filter(f=>f.partIndex===index&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)[1]))),'caption hover target is outside the hardware body');
       assert.equal(scene.pick(location)?.partIndex,index,'caption resolves to its associated checkbox');
       const surface=native?app.elements.assembly:label;
       drawn.length=0;surface.dispatch('pointermove',location);app.tick(index*16);
       assert.equal(scene.hoveredPart,index);assert.deepEqual(drawn.filter(([,color])=>color==='accent'),[[index,'accent']]);
-      assert.equal(app.elements[`part-stud-${index}`].checked,false,'hover never changes checked state');
+      assert.equal(app.elements[`part-${kind}-${copy}`].checked,false,'hover never changes checked state');
       surface.dispatch('pointerleave');app.tick(index*16+1);assert.equal(scene.hoveredPart,null);
     }
     const caption=scene.faces.find(f=>f.el===app.elements['label-stud-4']);
