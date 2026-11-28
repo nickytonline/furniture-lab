@@ -527,9 +527,11 @@
         return [Math.min(...projected.map(p=>p[0])),Math.min(...projected.map(p=>p[1])),Math.max(...projected.map(p=>p[0])),Math.max(...projected.map(p=>p[1]))];
       };
       const envelope=this.getFramingEnvelope(),work=boundsOf(envelope.work).map((v,i)=>v+(i<2?-20:20));
-      // Settle into one workspace frame during the initial flip; hold it for
-      // every screw, cam, and leg. Only the final presentation reframes again.
-      let frame=this.amount<.18?mix(boundsOf(envelope.inventory),work,smooth(this.amount/.18)):work;
+      // Make room before the tabletop reaches the middle of its flip. A
+      // pullback lasting the whole flip lets the rising board overtake the
+      // frame, so the visibility guard zooms out, back in, and out again.
+      // Settle once, then hold through the flip and every assembly movement.
+      let frame=this.amount<.09?mix(boundsOf(envelope.inventory),work,smooth(this.amount/.09)):work;
       if(this.amount>.96)frame=mix(work,boundsOf(envelope.complete),smooth((this.amount-.96)/.04));
       const visibleBounds=boundsOf(this.faces.filter(f=>!f.el).flatMap(f=>f.points));
       frame=frame.map((v,i)=>i<2?Math.min(v,visibleBounds[i]):Math.max(v,visibleBounds[i]));

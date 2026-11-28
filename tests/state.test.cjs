@@ -263,6 +263,7 @@ test('Next clears checks through the crossfade while history restores verified i
 
 test('step-two transition waits for the unchecked native canvas before fading and starting assembly',async()=>{
   const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();app.click('next');
+  const inventoryFrame=[app.scene.scale,app.scene.ox,app.scene.oy];
   const transition=app.transitions[0];assert.ok(partIds.every(id=>app.elements[id].checked),'old transition snapshot retains green checks');
   app.elements.assembly.deferPaint=true;const before=app.draws();let painted=false;
   const updated=transition.update().then(()=>{painted=true;});await Promise.resolve();
@@ -270,6 +271,7 @@ test('step-two transition waits for the unchecked native canvas before fading an
   assert.equal(app.draws(),before,'native rendering has not painted the new snapshot yet');
   assert.equal(painted,false,'view transition cannot capture a stale checked canvas');
   app.flushPaint();await updated;assert.equal(painted,true);assert.ok(!app.scene.found.parts.some(Boolean));
+  assert.deepEqual([app.scene.scale,app.scene.ox,app.scene.oy],inventoryFrame,'clearing checks changes no camera geometry during the fade');
   app.tick(100);assert.equal(app.scene.amount,0,'screw fitting waits for the checked-to-unchecked fade');
   app.elements.assembly.deferPaint=false;transition.finish();await Promise.resolve();app.tick(17700);
   assert.equal(app.scene.amount,.42);assert.ok(partIds.every(id=>!app.elements[id].checked));
@@ -576,6 +578,35 @@ test('camera fits its workspace proportionally and keeps spare space below the f
   }
 });
 
+test('opening camera makes one smooth pullback and settles before the tabletop finishes flipping',()=>{
+  for(const [width,height] of [[1000,650],[360,500]]){
+    const {scene}=boot({width,height});
+    for(const angle of [0,45,90,185]){
+      scene.setAmount(0);scene.setRotation(angle);
+      let previous=scene.scale,settled;
+      const frames=[];
+      for(let step=0;step<=60;step++){
+        const amount=step*.003;scene.setAmount(amount);
+        assert.ok(scene.scale<=previous+1e-10,`opening cannot zoom back in at ${amount}, ${angle}°`);
+        previous=scene.scale;
+        const frame=[scene.scale,scene.ox,scene.oy];frames.push(frame);
+        if(step===30)settled=frame;
+        if(step>30)assert.deepEqual(frame,settled,'camera holds still throughout the second half of the flip');
+        const [left,top,right,bottom]=scene.frameBounds;
+        for(const face of scene.faces)if(!face.el)for(const point of face.points){
+          const [x,y]=scene.raw(point);
+          assert.ok(x>=left-1e-8&&x<=right+1e-8&&y>=top-1e-8&&y<=bottom+1e-8,'whole pieces remain inside the frame');
+        }
+      }
+      // Scrubbing backwards must retrace the same camera, not start a new fit.
+      for(const step of [60,45,30,20,10,0]){
+        scene.setAmount(step*.003);
+        assert.deepEqual([scene.scale,scene.ox,scene.oy],frames[step]);
+      }
+    }
+  }
+});
+
 test('assembly framing stays fixed while screws, cams, and legs move',()=>{
   const {scene}=boot({width:1100,height:700});
   for(const angle of [0,45,90,185]){
@@ -716,7 +747,7 @@ test('tabletop label rotates continuously and framing stays smooth at the first 
   }
   for(const yaw of [0,45,90,180,270]){
     scene.setRotation(yaw);
-    for(const boundary of [.14,.18,.24]){
+    for(const boundary of [.09,.14,.18,.24]){
       scene.setAmount(boundary-1e-6);const before=[scene.scale,scene.ox,scene.oy];
       scene.setAmount(boundary+1e-6);
       assert.ok(Math.abs(scene.scale-before[0])<.001,'camera scale has no step change');
