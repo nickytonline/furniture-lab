@@ -30,7 +30,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   }
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
   const requiredIds=[...fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<input id="(part-[^"]+)"[^>]*\brequired\b/g)].map(m=>m[1]);
-  elements['parts-form'].checkValidity=()=>requiredIds.every(id=>elements[id].disabled||elements[id].checked);
+  elements['parts-form'].checkValidity=()=>requiredIds.every(id=>!elements[id].required||elements[id].disabled||elements[id].checked);
   elements['parts-form'].reportValidity=()=>{elements['parts-form'].reported=true;return elements['parts-form'].checkValidity();};
   const steps = Array.from({ length: 4 }, (_, i) => Object.assign(element(`step-${i}`), { dataset: { step: String(i) } }));
   const joints = Array.from({length:4},(_,i)=>Object.assign(element(`joint-${i}`),{dataset:{joint:String(i)}}));
@@ -148,7 +148,7 @@ test('required parts block later steps and scrubbing until Next or explicit auto
   assert.equal(app.steps[2].disabled,true,'verification alone does not unlock leg attachment');
   app.click('next');assert.equal(app.history.state.flatpackStep,1);
   assert.equal(app.elements['step-title'].textContent,'Fit the screws.');
-  assert.ok(partIds.every(id=>app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(partIds.every(id=>!app.elements[id].checked&&!app.elements[id].disabled&&!app.elements[id].required));
   assert.ok(JSON.parse(app.stored()).parts.every(Boolean),'assembly retains the verified inventory');
   assert.equal(app.elements.progress.value,2,'fitted screws complete step two automatically');
   const automatic=boot();automatic.click('assemble-legs');
@@ -159,7 +159,7 @@ test('required parts block later steps and scrubbing until Next or explicit auto
   assert.doesNotMatch(html,/id="step-complete"|I’ve completed this step/);
 });
 
-test('Next retains verified selection through the crossfade and history restores inventory',async()=>{
+test('Next clears checks through the crossfade while history restores verified inventory',async()=>{
   const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();
   assert.equal(app.transitions.length,0,'checking the last item does not start a transition');
   app.click('next');assert.equal(app.transitions.length,1);
@@ -167,7 +167,7 @@ test('Next retains verified selection through the crossfade and history restores
   const transition=app.transitions[0];transition.update();
   assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
   assert.equal(app.historyEntries[1].url,'#step-2');assert.equal(app.scene.amount,0);
-  assert.ok(partIds.every(id=>app.elements[id].checked));assert.ok(app.scene.found.parts.every(Boolean));
+  assert.ok(partIds.every(id=>!app.elements[id].checked));assert.ok(!app.scene.found.parts.some(Boolean));
   assert.equal(app.elements['step-title'].focused,true);
   app.tick(100);assert.equal(app.scene.amount,0,'assembly waits for the crossfade');
   transition.finish();await Promise.resolve();app.tick(17700);
@@ -220,23 +220,74 @@ test('selecting the final guided step drives all cams and turns the table uprigh
   assert.equal(reduced.scene.amount,1);assert.ok(reduced.scene.camTurns.every(value=>value===1));assert.equal(reduced.elements.progress.value,4);
 });
 
-test('assembly checks each fitted piece automatically without requiring an inventory check',()=>{
-  const app=boot({reducedMotion:false});
-  assert.equal(app.elements['assemble-legs'].disabled,false);
-  app.click('play');
-  const preview=value=>{app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');};
-  preview(18);assert.equal(app.elements['part-top'].checked,true);assert.equal(app.elements['part-screwdriver'].checked,true);
-  preview(23.9);assert.equal(app.elements['part-stud-1'].checked,false);
-  for(const [i,value] of [24,30,36,42].entries()){
-    preview(value);assert.equal(app.elements[`part-stud-${i+1}`].checked,true);
-    if(i<3)assert.equal(app.elements[`part-stud-${i+2}`].checked,false);
+test('assembly never checks pieces automatically and preserves only explicit assembly checks',()=>{
+  for(const entry of ['play','assemble-legs']){
+    const app=boot({reducedMotion:false});app.inventory();app.click(entry);
+    const preview=value=>{app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');};
+    assert.ok(partIds.every(id=>!app.elements[id].checked&&!app.elements[id].disabled),'starting assembly clears inventory check styling without disabling controls');
+    for(const value of [18,24,30,36,42,52.4,56,62,80,96,100,80,42,0]){
+      preview(value);assert.ok(partIds.every(id=>!app.elements[id].checked),'fitting, tightening, finishing, and reversal never add checks');
+      assert.ok(!app.scene.found.parts.some(Boolean));
+    }
+    preview(42);app.check('part-leg-1');
+    for(const value of [62,80,100,80,42,0]){
+      preview(value);assert.deepEqual(partIds.filter(id=>app.elements[id].checked),['part-leg-1']);
+      assert.equal(app.elements['inventory-summary'].textContent,'1 of 14 pieces found');
+    }
+    app.check('part-leg-1',false);preview(100);assert.ok(partIds.every(id=>!app.elements[id].checked),'unchecking is not undone by assembly');
+    assert.equal(app.elements.progress.value,4,'completion depends on assembly, not optional checks');
   }
-  preview(52.4);assert.equal(app.elements['part-cam-1'].checked,true);assert.equal(app.elements['part-cam-2'].checked,false);
-  preview(56);assert.equal(app.elements['cams-count'].textContent,'4 of 4');
-  preview(62);assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['part-leg-2'].checked,false);
-  preview(80);assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');
-  preview(0);assert.ok(partIds.every(id=>app.elements[id].checked),'explosion does not lose the inventory');
-  const fresh=boot();assert.equal(fresh.elements['manual-assembly'].disabled,true);fresh.click('assemble-legs');assert.ok(JSON.parse(fresh.stored()).parts.every(Boolean));
+  const bypass=boot();bypass.click('assemble-legs');assert.equal(bypass.elements.progress.value,4);
+  assert.ok(!JSON.parse(bypass.stored()).parts.some(Boolean),'the explicit shortcut does not fabricate inventory checks');
+  assert.ok(!JSON.parse(bypass.stored()).assemblyParts.some(Boolean));
+});
+
+test('explicit assembly checks survive navigation, resume, and reset Undo without changing verification',()=>{
+  const app=boot();app.inventory();app.click('next');app.check('part-leg-2');
+  assert.ok(app.elements['parts-form'].checkValidity(),'unchecked optional pieces never block Next');
+  app.click('next');assert.equal(app.scene.amount,.8);app.click('next');assert.equal(app.scene.amount,1);
+  assert.deepEqual(partIds.filter(id=>app.elements[id].checked),['part-leg-2']);
+  const saved=app.stored(),restored=boot({saved});restored.click('resume-progress');
+  assert.equal(restored.scene.amount,1);assert.deepEqual(partIds.filter(id=>restored.elements[id].checked),['part-leg-2']);
+  restored.click('reset');restored.click('undo-reset');assert.deepEqual(partIds.filter(id=>restored.elements[id].checked),['part-leg-2']);
+  app.history.back();app.history.back();app.history.back();
+  assert.equal(app.history.state.flatpackStep,0);assert.ok(partIds.every(id=>app.elements[id].checked&&app.elements[id].required),'Back restores the verified inventory');
+  app.history.forward();assert.deepEqual(partIds.filter(id=>app.elements[id].checked),['part-leg-2'],'Forward restores only explicit assembly checks');
+  const legacy=JSON.parse(saved);delete legacy.assemblyParts;delete legacy.bypassInventory;
+  const old=boot({saved:JSON.stringify(legacy)});old.click('resume-progress');assert.equal(old.scene.amount,1);assert.ok(partIds.every(id=>!old.elements[id].checked),'old auto-checked saves do not create assembly selections');
+  const shortcut=boot();shortcut.click('play');const resumed=boot({saved:shortcut.stored()});resumed.click('resume-progress');
+  assert.equal(resumed.scene.amount,1);assert.equal(resumed.elements.progress.value,4);assert.ok(partIds.every(id=>!resumed.elements[id].checked),'shortcut progress resumes without fabricated checks');
+});
+
+test('working hardware keeps native checkbox controls and blue interaction states during assembly',()=>{
+  for(const native of [true,false]){
+    const app=boot({native,reducedMotion:false}),scene=app.scene;app.click('play');
+    const preview=value=>{app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');};
+    for(const [value,ids] of [[21.7,['label-stud-1','label-screwdriver']],[81,['label-cam-1','label-screwdriver']]]){
+      preview(value);scene.setRotation(5);
+      for(const id of ids){
+        const label=app.elements[id],input=label.querySelector();
+        assert.ok(scene.faces.some(face=>face.el===label),'working hardware retains its real checkbox surface');
+        assert.equal(label.dataset.controlOnly,'true');assert.equal(native?label.inert:label.hidden,false);
+        assert.equal(input.disabled,false);assert.equal(input.required,false);assert.equal(input.checked,false);
+        input.matches=()=>true;label.dispatch('focusin',{target:input});
+        const drawn=[],draw=scene.drawPartOutline.bind(scene);scene.drawPartOutline=(part,color,...args)=>{drawn.push(color);draw(part,color,...args);};
+        scene.drawPieceFocus();assert.ok(drawn.includes('focus'),'unchecked hardware can receive blue keyboard focus');
+        scene.drawPartOutline=draw;label.dispatch('focusout');
+      }
+    }
+    const cap=scene.faces.find(face=>face.partIndex===9&&face.decal);
+    const center=cap.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/cap.points.length),[0,0,0]);
+    const [clientX,clientY]=scene.project(center),location={clientX,clientY};
+    // Pause between cam passes so the driver does not cover the clicked face.
+    preview(86);scene.setRotation(5);
+    const canvas=app.elements.assembly;
+    canvas.dispatch('pointermove',location);app.tick(16);assert.equal(scene.hoveredPart,9);
+    canvas.dispatch('pointerdown',{button:0,pointerId:1,...location});canvas.dispatch('pointerup',{pointerId:1,...location});canvas.dispatch('click',location);
+    assert.equal(app.elements['part-cam-1'].checked,true,'the fitted cam surface can explicitly check its native checkbox');
+    preview(100);assert.equal(app.elements['part-cam-1'].checked,true);assert.equal(app.elements['part-cam-2'].checked,false);
+    assert.deepEqual(app.paintMutations,[],'all checkbox snapshot preparation happens before paint');
+  }
 });
 
 test('older inventory saves add the included screwdriver without changing the four-cam count',()=>{
@@ -262,7 +313,7 @@ test('automatic assembly positions all parts and tightens all four cams',()=>{
   const app=boot();app.inventory();app.click('assemble-legs');
   assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 / 4 tightened');
   assert.equal(app.elements.progress.value,4,'finished assembly completes the booklet');
-  assert.ok(partIds.every(id=>app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(partIds.every(id=>!app.elements[id].checked&&!app.elements[id].disabled&&!app.elements[id].required));
   assert.ok(JSON.parse(app.stored()).parts.every(Boolean));
 });
 
@@ -304,7 +355,7 @@ test('fit view keeps all shapes inside the canvas during assembly and a full cam
 test('reset/undo restores inventory and manual cam progress',()=>{
   const app=boot();app.inventory();app.click('next');app.click('manual-assembly');app.click('next');app.click('tighten-selected');app.click('tighten-selected');
   app.click('reset');assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
-  app.click('undo-reset');assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');assert.equal(app.elements['joint-status'].textContent,'1 of 4 cam locks tightened');
+  app.click('undo-reset');assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');assert.equal(app.elements['joint-status'].textContent,'1 of 4 cam locks tightened');
 });
 
 test('storage errors and unsupported canvas API keep checklist usable',()=>{
@@ -907,7 +958,7 @@ test('checked, focus, and hover outlines remain independent in native and fallba
 });
 
 test('assembly cam focus and hover coexist with persistent checked outlines',()=>{
-  const app=boot(),scene=app.scene;app.inventory();app.click('next');app.click('manual-assembly');app.click('next');scene.setRotation(5);
+  const app=boot(),scene=app.scene;app.inventory();app.click('next');app.click('manual-assembly');app.click('next');app.check('part-cam-1');app.check('part-cam-2');scene.setRotation(5);
   const input=app.elements['tighten-cam-1'];assert.equal(input.disabled,false);input.matches=()=>true;
   app.elements['tighten-cam-1'].dispatch('focusin',{target:input});
   const cap=scene.faces.find(f=>f.partIndex===10&&f.decal);
@@ -918,7 +969,8 @@ test('assembly cam focus and hover coexist with persistent checked outlines',()=
   assert.deepEqual(drawn.filter(([,color])=>color==='focus'),[[9,'focus']]);
   assert.deepEqual(drawn.filter(([,color])=>color==='accent'),[[10,'accent']]);
   for(const part of [9,10])assert.ok(drawn.some(([p,color])=>p===part&&color==='success'),'checked cam stays green during interaction');
-  assert.ok(partIds.every(id=>app.elements[id].checked),'interaction does not alter verified inventory');
+  assert.deepEqual(partIds.filter(id=>app.elements[id].checked),['part-cam-1','part-cam-2'],'only explicit assembly checks are green');
+  assert.ok(JSON.parse(app.stored()).parts.every(Boolean),'interaction does not alter verified inventory');
 });
 
 test('all four underside sockets and all four loose cam bores are visible',()=>{

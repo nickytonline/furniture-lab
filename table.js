@@ -1,7 +1,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const key = 'flatpack-lab:table:v5';
-  const fresh = () => ({ step: 0, parts: Array(14).fill(false), completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
+  const fresh = () => ({ step: 0, parts: Array(14).fill(false), assemblyParts: Array(14).fill(false), bypassInventory: false, completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
   let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0, tourStart=null;
   let navigationVersion=0, stepTransition=null, automated=false;
   try {
@@ -12,8 +12,10 @@
   if (!Array.isArray(state.camTurns) || state.camTurns.length !== 4 || state.camTurns.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1)) state.camTurns = [0, 0, 0, 0];
   state.selectedJoint = Number.isInteger(state.selectedJoint) && state.selectedJoint >= 0 && state.selectedJoint < 4 ? state.selectedJoint : 0;
   state.manual = state.manual === true;
+  if (!Array.isArray(state.assemblyParts) || state.assemblyParts.length!==14 || state.assemblyParts.some(value=>typeof value!=='boolean')) state.assemblyParts=Array(14).fill(false);
+  state.bypassInventory=state.bypassInventory===true;
   // Restore only a coherent sequence, including after manual storage edits.
-  if (!state.parts.every(Boolean)) state.completed.fill(false);
+  if (!state.parts.every(Boolean)&&!state.bypassInventory) state.completed.fill(false);
   const firstIncomplete = state.completed.indexOf(false);
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
   if(resumeState)resumeState=state; state=initialState;
@@ -25,6 +27,8 @@
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const partsForm=$('parts-form');
+  // Inventory verification survives navigation; assembly checks are user-owned.
+  const checkedParts=()=>state.step===0?state.parts:state.assemblyParts;
   const stepView=step=>step===3&&(!state.manual||state.completed[3])?100:steps[step].view;
   const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
@@ -36,7 +40,7 @@
     catch { /* Navigation still works when browser history is unavailable. */ }
   }
   function validateSteps() {
-    const completed=[state.parts.every(Boolean),false,false,false];
+    const completed=[state.parts.every(Boolean)||state.bypassInventory,false,false,false];
     completed[1]=completed[0]&&preview>=42;
     completed[2]=completed[1]&&preview>=80;
     completed[3]=completed[2]&&state.camTurns.every(value=>value>=.999)&&preview>=99.999;
@@ -64,14 +68,17 @@
     $('joint-status').textContent = `${locked} of 4 cam locks tightened`;
     $('turn-upright').disabled=locked!==4;
     $('tighten-selected').textContent = state.camTurns[state.selectedJoint] >= .999 ? `Cam ${state.selectedJoint + 1} locked` : `Turn cam ${state.selectedJoint + 1}`;
-    $('tighten-selected').disabled = state.step!==3 || !state.parts.every(Boolean) || preview < 80 || state.camTurns[state.selectedJoint] >= .999 || jointFrame !== null;
+    $('tighten-selected').disabled = state.step!==3 || !state.completed[0] || preview < 80 || state.camTurns[state.selectedJoint] >= .999 || jointFrame !== null;
     document.querySelectorAll('[data-joint]').forEach((el,i) => el.setAttribute('aria-pressed',String(i === state.selectedJoint)));
+    let controlsChanged=false;
     for (let i=0;i<4;i++) {
       const button = $(`tighten-cam-${i+1}`);
-      button.disabled = state.step!==3 || !state.parts.every(Boolean) || preview < 80 || state.camTurns[i] >= .999 || jointFrame !== null;
+      const disabled=!state.manual || state.step!==3 || !state.completed[0] || preview < 80 || state.camTurns[i] >= .999 || jointFrame !== null;
+      if(button.disabled!==disabled){button.disabled=disabled;controlsChanged=true;}
       if(button.textContent!=='')button.textContent = '';
       button.setAttribute('aria-label', `Cam ${i+1}: ${state.camTurns[i] >= .999 ? 'locked' : 'turn clockwise a quarter turn'}`);
     }
+    if(controlsChanged)scene.requestDraw();
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
@@ -90,12 +97,6 @@
   }
   function setPreview(value) {
     preview = value;
-    // Fitting a part confirms it automatically; reversing the preview keeps it found.
-    const milestones=[18,24,30,36,42,62,68,74,80,52.4,53.6,54.8,56,18];
-    let inventoryChanged=false;
-    milestones.forEach((milestone,index)=>{
-      if(value>=milestone-1e-8&&!state.parts[index]){state.parts[index]=true;inventoryChanged=true;}
-    });
     let camTool=null;
     if (!state.manual) {
       state.camTurns = camStarts.map(start=>camDrive((value-start)/3));
@@ -103,8 +104,8 @@
       if(index!==-1)camTool={index,progress:(value-camStarts[index])/3};
     }
     const stepsChanged=validateSteps();
-    if(value>=99.999&&state.step!==3){state.step=3;writeStepHistory();announce('Table assembled. All parts and steps are complete.');}
-    if(inventoryChanged||stepsChanged||value>=99.999){render();save();}
+    if(value>=99.999&&state.step!==3){state.step=3;writeStepHistory();announce('Table assembled. All four steps are complete.');}
+    if(stepsChanged||value>=99.999){render();save();}
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
     let camera=null;
     if(tourStart){
@@ -124,7 +125,7 @@
     setRotation(index<2?camViewAngle:camViewAngle+180); renderManual();
   }
   function turnCam(index) {
-    if (state.step!==3 || preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;
+    if (state.step!==3 || preview < 80 || !state.completed[0] || state.camTurns[index] >= .999 || jointFrame !== null) return;
     stop(); state.manual = true; state.selectedJoint = index;
     const from=state.camTurns[index], target=Math.min(1,from+.5), started=performance.now();
     function update(value,progress=null) { state.camTurns[index]=value; scene.setCamTurns(state.camTurns,progress!==null&&progress<1?{index,progress}:null); if(validateSteps()){render();save();}renderAssemblyLegend(); }
@@ -142,10 +143,10 @@
   }
   function render() {
     const step = steps[state.step], count = state.completed.filter(Boolean).length;
-    const finding=state.step===0;
-    parts.forEach((part, i) => { part.checked = state.parts[i];part.disabled=!finding; });
-    const found = state.parts.filter(Boolean).length;
-    for (const [name, values, expected] of [['top', state.parts.slice(0, 1), 1], ['studs', state.parts.slice(1, 5), 4], ['legs', state.parts.slice(5, 9), 4], ['cams', state.parts.slice(9, 13), 4], ['screwdriver', state.parts.slice(13), 1]]) {
+    const finding=state.step===0,selected=checkedParts();
+    parts.forEach((part, i) => { part.checked=selected[i];part.disabled=false;part.required=finding; });
+    const found = selected.filter(Boolean).length;
+    for (const [name, values, expected] of [['top', selected.slice(0, 1), 1], ['studs', selected.slice(1, 5), 4], ['legs', selected.slice(5, 9), 4], ['cams', selected.slice(9, 13), 4], ['screwdriver', selected.slice(13), 1]]) {
       const count = values.filter(Boolean).length;
       $(`${name}-count`).textContent = `${count} of ${expected}`;
       $(`inventory-${name}`).dataset.complete = String(finding&&count === expected);
@@ -155,7 +156,7 @@
     $('assemble-legs').disabled = false;
     $('manual-assembly').disabled = !canGo(2);
     document.querySelector('.inventory-panel').dataset.ready = String(found === parts.length);
-    $('inventory-status').textContent = found === parts.length ? 'Everything is here. Ready to assemble!' : `${parts.length - found} ${found === parts.length - 1 ? 'piece' : 'pieces'} unchecked. Assembly checks them for you.`;
+    $('inventory-status').textContent = found === parts.length ? (finding?'Everything is here. Ready to assemble!':'All 14 pieces checked.') : `${parts.length - found} ${found === parts.length - 1 ? 'piece' : 'pieces'} unchecked.`;
     $('step-counter').textContent = `STEP ${state.step + 1} OF 4`;
     $('step-title').textContent = step.title; $('step-description').textContent = step.description;
     $('step-tip').textContent = step.tip; $('step-needs').textContent = step.needs; $('view-caption').textContent = step.caption;
@@ -165,8 +166,8 @@
     $('next').textContent = state.step === 3 ? 'Last step' : 'Next step';
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { button.disabled=!canGo(i);if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
-    $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Drag the slider to move through the assembly.';
-    scene.setFound({parts:[...state.parts]});
+    $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Click a piece or focus its label and press Space to check it. Checks do not affect assembly.';
+    scene.setFound({parts:[...selected]});
   }
   function go(step,{historyMode='push',transition=state.step===0&&step===1}={}) {
     if(step>0&&state.step===0&&!partsForm.reportValidity())return;
@@ -187,15 +188,25 @@
     }else{update();finish();}
   }
   parts.forEach((part, i) => part.addEventListener('change', () => {
-    if(state.step!==0)return;
-    state.parts[i]=part.checked;if(!part.checked)state.completed.fill(false);
-    if(partsForm.checkValidity())state.completed[0]=true;
+    checkedParts()[i]=part.checked;
+    if(state.step===0){
+      state.bypassInventory=false;
+      if(!partsForm.checkValidity())state.completed.fill(false);
+      else state.completed[0]=true;
+    }
     render();save();
   }));
   partsForm.addEventListener('submit',event=>{event.preventDefault();if(state.step<3)go(state.step+1);});
   document.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => go(Number(button.dataset.step))));
   $('previous').addEventListener('click', () => go(Math.max(0, state.step - 1)));
-  $('assemble-legs').addEventListener('click', () => { stop();automated=true; state.manual=false; setPreview(0); state.step=2;writeStepHistory('push');render();animateTo(100); });
+  function startAutomatic(restart=false) {
+    stop();automated=true;state.manual=false;state.bypassInventory=true;
+    if(state.step===0||restart){state.step=2;writeStepHistory('push');}
+    validateSteps();render();save();
+    if(restart)setPreview(0);
+    animateTo(preview>=99.9?0:100);
+  }
+  $('assemble-legs').addEventListener('click',()=>startAutomatic(true));
   $('manual-assembly').addEventListener('click', () => { if(!canGo(2))return;stop(); state.manual=true; state.camTurns=[0,0,0,0]; state.completed[2]=state.completed[3]=false;state.step=2;writeStepHistory('push');render();animateTo(80);selectJoint(0); });
   const canvas=$('assembly');let drag=null;
   canvas.addEventListener('pointerdown',event=>{
@@ -233,7 +244,7 @@
   $('tighten-selected').addEventListener('click', () => turnCam(state.selectedJoint));
   $('turn-upright').addEventListener('click',()=>{if(state.camTurns.every(v=>v>=.999))animateTo(100);});
   $('loosen-cams').addEventListener('click', () => { stop();state.camTurns=[0,0,0,0];state.completed[3]=false;scene.setCamTurns(state.camTurns);render();renderAssemblyLegend();save(); });
-  $('play').addEventListener('click', () => { if(frame!==null){stop();return;} automated=true;state.manual=false; animateTo(preview >= 99.9 ? 0 : 100); });
+  $('play').addEventListener('click', () => { if(frame!==null){stop();return;}startAutomatic(); });
   $('assembly-range').addEventListener('input', event => { stop();const limit=automated?100:state.step===0?0:state.step===1?42:state.step===2||!state.camTurns.every(v=>v>=.999)?80:100;if(automated)state.manual=false;setPreview(Math.min(limit,Number(event.target.value))); });
   $('show-labels').addEventListener('change', event => { scene.showLabels = event.target.checked; scene.requestDraw(); });
   $('magnify-view').addEventListener('change', event => scene.setMagnifier(event.target.checked));

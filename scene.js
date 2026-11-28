@@ -75,7 +75,8 @@
       this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas); this.resize();
     }
     partControl(part) {
-      return part>=9&&part<=12&&this.amount>=.8?this.camButtons[part-9]:this.labels[part]?.querySelector('input');
+      const cam=part>=9&&part<=12&&this.amount>=.8?this.camButtons[part-9]:null;
+      return cam&&!cam.disabled?cam:this.labels[part]?.querySelector('input');
     }
     pick(event) {
       const rect=this.canvas.getBoundingClientRect(), point=[event.clientX-rect.left,event.clientY-rect.top];
@@ -112,6 +113,8 @@
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
       for(const el of [...this.labels,...this.camButtons]){
+        const controlOnly=String(Boolean(this.faces.find(f=>f.el===el)?.controlOnly));
+        if(el.dataset.controlOnly!==controlOnly)el.dataset.controlOnly=controlOnly;
         const shown=drawn.has(el);
         if(this.native){
           // Keep every snapshot alive. display:none inside paint invalidates it.
@@ -182,6 +185,14 @@
         this.faces.push({points:[t([n[0]*11.1,n[1]*11.1,85]),t([n[0]*11.1,n[1]*11.1,121])],color:'ink',stroke:true,weight:1.5,normal:normal(n),kind:this.partKind,partIndex:this.partIndex});
       }
     }
+    screwdriverCheckbox(t,opacity) {
+      if(opacity<=.01)return;
+      const zero=t([0,0,0]);
+      const normals=Array.from({length:16},(_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8),0]);
+      const n=normals.reduce((best,n)=>this.raw(t(n).map((v,i)=>v-zero[i]))[2]>this.raw(t(best).map((v,i)=>v-zero[i]))[2]?n:best);
+      const side=[n[1],-n[0],0],origin=add(add(mul(n,11.2),mul(side,-9)),[0,0,82]);
+      this.checkboxControl(this.labels[13],t,origin,[0,0,1],side,42,18,true,add(mul(n,11.2),[0,0,103]));
+    }
     disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal);this.faces.at(-1).decal=true; }
     camBarrel(t,bottom,top,mouth) {
       if(bottom>=top-.0001)return;
@@ -216,6 +227,10 @@
       if(!enabled||n<=.015)return;
       const points=[o,add(o,mul(du,width)),add(add(o,mul(du,width)),mul(dv,height)),add(o,mul(dv,height))];
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
+    }
+    checkboxControl(...args) {
+      const before=this.faces.length;this.control(...args);
+      if(this.faces.length>before)this.faces.at(-1).controlOnly=true;
     }
     build() {
       this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
@@ -291,6 +306,7 @@
           if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screwAngle)),12,4,0);
         }
         const driving=boltT>.32&&boltT<1;
+        if(driving&&exposedTop>=top-.01)this.checkboxControl(this.labels[1+i],wrap(transform([bc[0],bc[1],top+.3],screwAngle)),[-8,-8,0],[1,0,0],[0,1,0],16,16);
         if(this.showLabels&&!driving&&exposedTop>=top-.01){
           // A camera-facing caption sits below the whole screw, leaving its
           // head and slot clear and keeping the text upright during orbiting.
@@ -309,8 +325,10 @@
           const toolAngle=screwAngle;
           this.partKind='screwdriver';this.partIndex=13;
           const start=this.faces.length;
-          this.screwdriver(wrap(transform(toolCenter,toolAngle)));
+          const toolTransform=wrap(transform(toolCenter,toolAngle));
+          this.screwdriver(toolTransform);
           const opacity=(i===0?smooth(boltT/.20):1)*(i===3?1-withdraw:1);
+          this.screwdriverCheckbox(toolTransform,opacity);
           for(const face of this.faces.slice(start))face.opacity=opacity;
         }
         const camDepth=38, front=camDepth/2;
@@ -348,14 +366,17 @@
         this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
         const camRead=this.raw(ct([0,0,1]).map((v,j)=>v-zero[j]))[0]>=0?1:-1;
         this.control(this.labels[9+i],ct,[-camRead*12,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,24,this.showLabels&&cams<.8);
-        this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,front+.3]);
+        if(a>=.8&&this.camButtons[i]&&!this.camButtons[i].disabled)this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,true,[0,0,front+.3]);
+        else if(cams>=.8)this.checkboxControl(this.labels[9+i],ct,[-16,-16,front+.3],[1,0,0],[0,1,0],32,32,true,[0,0,front+.3]);
         if(this.camTool?.index===i&&a>=.8&&a<=.96){
           const progress=this.camTool.progress;
           const engage=smooth(progress/.15),withdraw=smooth((progress-.85)/.15);
           const offset=45*(1-engage+withdraw),c=Math.cos(slot),s=Math.sin(slot);
           this.partKind='screwdriver';this.partIndex=13;
           const start=this.faces.length;
-          this.screwdriver(p=>ct([p[0]*c-p[1]*s,p[0]*s+p[1]*c,front+.35+offset+p[2]]));
+          const toolTransform=p=>ct([p[0]*c-p[1]*s,p[0]*s+p[1]*c,front+.35+offset+p[2]]);
+          this.screwdriver(toolTransform);
+          this.screwdriverCheckbox(toolTransform,engage*(1-withdraw));
           for(const face of this.faces.slice(start)){
             face.opacity=engage*(1-withdraw);
             face.camOwner=i;

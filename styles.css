@@ -292,3 +292,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 
 /* Crossfade the instructions before assembly starts, retaining found outlines. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; }
+
+/* Invisible native checkbox surfaces stay interactive on moving hardware. */
+.part-label[data-control-only=true] { background: transparent; border: 0; padding: 0; }
+.part-label[data-control-only=true] > span, .part-label[data-control-only=true] > strong { visibility: hidden; }
