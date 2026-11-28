@@ -210,7 +210,7 @@
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
     build() {
-      this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
+      this.faces=[]; this.shadows=[];this.framingPoints=[];this.camInsertion=[];this.camFacing=[];
       const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
       this.elevation=.52;
       this.verticalScale=Math.sqrt(2*(.86**2-this.elevation**2));
@@ -229,7 +229,11 @@
       const tt=wrap(transform(topCenter,-Math.PI/6*(1-flip),Math.PI*flip));
       this.cube(tt,460,340,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
-      const topOrigin=tt([0,0,0]),topRight=tt([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
+      // Let the printed label rotate with its face during the initial flip.
+      // Reorienting it whenever its screen X axis changes sign causes a sudden
+      // half-turn while the broad face is still fully visible.
+      const labelReference=a>0&&a<.18?transform(topCenter,topSide>0?-Math.PI/6:0,topSide>0?0:Math.PI):tt;
+      const topOrigin=labelReference([0,0,0]),topRight=labelReference([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
       const labelWidth=topSide<0?300:400,labelHeight=topSide<0?160:220;
       this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2]);
       // Four sockets remain visible on the underside while the bolts approach.
@@ -358,9 +362,26 @@
         const rest=transform(toolRestCenter,-Math.PI/5,Math.PI/2);
         const start=this.faces.length;
         this.screwdriver(rest);
-        for(const face of this.faces.slice(start))face.opacity=1-smooth((a-.78)/.02);
+        const opacity=a<.18?1-smooth((a-.16)/.02):1-smooth((a-.78)/.02);
+        for(const face of this.faces.slice(start))face.opacity=opacity;
         const side=visible(rest,[0,1,0])?1:-1;
         this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.78,[0,side*11.2,103]);
+        if(this.faces.at(-1)?.el===this.labels[13])this.faces.at(-1).opacity=opacity;
+      }
+      // Ease the framing between the resting and upright tool poses. These
+      // points only reserve camera space; they never draw or receive clicks.
+      // This is deterministic for scrubbing, reverse playback, and resizing.
+      if(a>.14&&a<.24){
+        const beforeDrive=a<.18,key=beforeDrive?'upright':'resting';
+        this.toolFramingPoses??={};
+        if(!this.toolFramingPoses[key]){
+          const [x,y]=corners[0],start=this.faces.length;
+          const pose=beforeDrive?transform(add(assemblyOrigin,[-x,y,151])):transform(toolRestCenter,-Math.PI/5,Math.PI/2);
+          this.screwdriver(pose);
+          this.toolFramingPoses[key]=[...new Map(this.faces.splice(start).flatMap(face=>face.points).map(p=>[p.join(','),p])).values()];
+        }
+        const weight=beforeDrive?smooth((a-.14)/.04):1-smooth((a-.18)/.06);
+        this.framingPoints=this.toolFramingPoses[key].map(p=>mix(topCenter,p,weight));
       }
     }
     drawGroupLegends() {
@@ -455,7 +476,7 @@
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
       // Fit the visible arrangement proportionally and favor the top of the panel.
       // This also keeps the active screwdriver inside smaller laptop canvases.
-      const bounds=this.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>this.raw(p)));
+      const bounds=[...this.faces.filter(f=>!f.el).flatMap(f=>f.points),...this.framingPoints].map(p=>this.raw(p));
       const left=Math.min(...bounds.map(p=>p[0])),right=Math.max(...bounds.map(p=>p[0]));
       const top=Math.min(...bounds.map(p=>p[1])),bottom=Math.max(...bounds.map(p=>p[1]));
       const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
@@ -492,7 +513,7 @@
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
           if(this.native) {ctx.save();ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
-          else face.el.style.transform=`matrix(${matrix.join(',')})`;
+          else {face.el.style.transform=`matrix(${matrix.join(',')})`;face.el.style.opacity=String(face.opacity??1);}
           if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
           continue;
         }

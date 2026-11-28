@@ -298,6 +298,8 @@ test('reset/undo restores inventory and manual cam progress',()=>{
 test('storage errors and unsupported canvas API keep checklist usable',()=>{
   assert.equal(boot({saved:'{oops'}).elements.progress.value,0);
   const app=boot({native:false,blockedStorage:true});app.inventory();assert.equal(app.elements['support-note'].hidden,false);assert.match(app.elements['saved-note'].textContent,/this visit only/);
+  app.scene.setAmount(.179);assert.ok(Number(app.elements['label-screwdriver'].style.opacity)<.01,'fallback label fades with the resting tool');
+  app.scene.setAmount(0);assert.equal(app.elements['label-screwdriver'].style.opacity,'1');
 });
 
 test('three hardware groups contain native legends and four independent checkboxes',()=>{
@@ -406,7 +408,7 @@ test('camera fits the current arrangement proportionally and keeps spare space b
   app.click('zoom-view');assert.equal(scene.scale,scale);
   for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.8,.42,0])for(const angle of [0,30,90,135,180,270]){
     scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.elevation,elevation);
-    const points=scene.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
+    const points=[...scene.faces.filter(f=>!f.el).flatMap(f=>f.points),...scene.framingPoints].map(p=>scene.project(p));
     const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
     assert.ok(top<=scene.height-bottom+1e-8,'extra space is below the parts');
     const width=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
@@ -504,6 +506,30 @@ test('focus follows the physical piece and completed groups draw their legend',(
   assert.deepEqual(app.painted.filter(p=>p.id.endsWith('-legend')).map(p=>p.id),['studs-legend','cams-legend'],'unchecking a piece restores only completed group legends');
 });
 
+
+test('tabletop label rotates continuously and framing stays smooth at the first screw handoff',()=>{
+  const {scene}=boot({width:1000,height:650});let previous=null;
+  for(let step=1;step<180;step++){
+    scene.setAmount(step/1000);
+    const label=scene.faces.find(f=>f.el?.id==='label-top');
+    if(label){
+      const direction=label.p.map((v,i)=>v-label.o[i]);
+      if(previous&&previous.width===label.width)assert.ok(direction.reduce((sum,v,i)=>sum+v*previous.direction[i],0)>.99,'label does not suddenly turn halfway through a visible face');
+      previous={width:label.width,direction};
+    }else previous=null;
+  }
+  for(const yaw of [0,45,90,180,270]){
+    scene.setRotation(yaw);
+    for(const boundary of [.14,.18,.24]){
+      scene.setAmount(boundary-1e-6);const before=[scene.scale,scene.ox,scene.oy];
+      scene.setAmount(boundary+1e-6);
+      assert.ok(Math.abs(scene.scale-before[0])<.001,'camera scale has no step change');
+      assert.ok(Math.hypot(scene.ox-before[1],scene.oy-before[2])<.1,'camera position has no step change');
+    }
+  }
+  scene.setAmount(.179);const resting=scene.faces.filter(f=>f.kind==='screwdriver'&&!f.el);
+  assert.ok(resting.length&&resting.every(f=>f.opacity<.01),'resting tool fades before the upright tool appears');
+});
 
 test('native paint keeps drawable snapshots stable and bolt labels above their own faces',()=>{
   const app=boot(),scene=app.scene;
