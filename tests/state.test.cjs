@@ -76,6 +76,18 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
 
+test('identical parts share visible references while preserving unique checkbox identities',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  for(const [kind,name,ref,group] of [['stud','Screw','B','studs'],['leg','Leg','L','legs'],['cam','Cam lock','D','cams']]){
+    for(let i=1;i<=4;i++){
+      const label=html.match(new RegExp(`<label[^>]*id="label-${kind}-${i}"[^>]*>(.*?)</label>`))[1];
+      assert.match(label,new RegExp(`id="part-${kind}-${i}" name="${group}" value="${kind}-${i}"`));
+      assert.match(label,new RegExp(`aria-label="${name} ${ref}, ${i} of 4"`));
+      assert.match(label,new RegExp(`>${ref}</(?:span|strong)>`));
+    }
+  }
+});
+
 test('all fourteen loose parts have independently drawn controls at startup',()=>{
   const app=boot(); const ids=new Set(app.painted.map(p=>p.id));
   assert.equal(ids.size,14);
@@ -109,7 +121,7 @@ test('cam labels restore opaque snapshots after assembly, reversal, and label to
       app.painted.length=0;app.check('show-labels',true);
       for(let i=1;i<=4;i++){
         const id=`label-cam-${i}`;
-        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(app.elements[id].style.opacity),1,'turning labels back on restores opaque D1–D4');
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(app.elements[id].style.opacity),1,'turning labels back on restores opaque D labels');
       }
       app.check('magnify-view');app.elements['label-cam-1'].dispatch('focusin');
       assert.equal(scene.magnifier.part,9);assert.equal(native?app.painted.findLast(p=>p.id==='label-cam-1').opacity:Number(app.elements['label-cam-1'].style.opacity),1,'magnifier copies a canvas with visible cam text');
