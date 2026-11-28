@@ -5,7 +5,9 @@
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
-  const corners = [[-170, -120], [170, -120], [-170, 120], [170, 120]];
+  // Start at the top/back corner in the assembly view, then fit the near leg
+  // of that pair. Keep each leg, screw, and cam assigned to the same joint.
+  const corners = [[170, -120], [-170, -120], [-170, 120], [170, 120]];
   const boltLength=62, boltInsertion=11, threadPitch=5;
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];

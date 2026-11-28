@@ -693,6 +693,32 @@ test('finished tabletop control reads left to right from either tour viewpoint',
  for(const angle of [0,90,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
 });
 
+test('Leg 1 fits the top back corner first and Leg 2 takes the former first corner',()=>{
+  const {scene}=boot();
+  const center=points=>[0,1,2].map(axis=>(Math.min(...points.map(p=>p[axis]))+Math.max(...points.map(p=>p[axis])))/2);
+  const legCenter=index=>center(scene.faces.filter(f=>f.partIndex===5+index&&!f.el&&!f.stroke&&!f.decal).flatMap(f=>f.points));
+  const sameXY=(a,b)=>assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-7);
+  scene.amount=.42;scene.build();
+  const holes=scene.faces.filter(f=>f.kind==='tabletop'&&f.color==='hole').map(f=>center(f.points));
+  const back=holes.toSorted((a,b)=>scene.raw(a)[1]-scene.raw(b)[1])[0];
+  const formerFirst=holes.toSorted((a,b)=>scene.raw(b)[0]-scene.raw(a)[0])[0];
+  for(const [index,target]of [back,formerFirst].entries()){
+    const slot=scene.faces.find(f=>f.partIndex===1+index&&f.stroke&&f.weight===3);
+    sameXY(center(slot.points),target);
+  }
+  const loose=[0,1,2,3].map(legCenter);
+  scene.amount=.62;scene.build();sameXY(legCenter(0),back);
+  for(const i of [1,2,3])sameXY(legCenter(i),loose[i]);
+  scene.amount=.68;scene.build();sameXY(legCenter(0),back);sameXY(legCenter(1),formerFirst);
+  for(const i of [2,3])sameXY(legCenter(i),loose[i]);
+  scene.amount=.8;scene.build();
+  for(const i of [0,1,2,3]){
+    const leg=legCenter(i),cam=center(scene.faces.find(f=>f.partIndex===9+i&&f.decal).points);
+    assert.ok(holes.some(hole=>Math.hypot(leg[0]-hole[0],leg[1]-hole[1])<1e-7),'each leg meets a tabletop hole');
+    assert.ok(Math.abs(cam[0]-leg[0])<1e-7&&Math.abs(Math.abs(cam[1]-leg[1])-32.15)<1e-7,'numbered cam stays in its matching leg');
+  }
+});
+
 test('cams pre-fit into loose legs, move with them, and stay visible for tightening',()=>{
  const app=boot(),scene=app.scene;
  const center=f=>f.points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/f.points.length),[0,0,0]);
