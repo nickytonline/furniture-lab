@@ -76,6 +76,17 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
 
+test('inventory checkboxes follow the requested native DOM order',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const controls=[...html.matchAll(/<input id="(part-[^"]+)"[^>]*>/g)];
+  assert.deepEqual(controls.map(match=>match[1]),[
+    'part-top',...[1,2,3,4].map(i=>`part-stud-${i}`),
+    ...[1,2,3,4].map(i=>`part-cam-${i}`),'part-screwdriver',
+    ...[1,2,3,4].map(i=>`part-leg-${i}`)
+  ]);
+  for(const [markup] of controls)assert.doesNotMatch(markup,/tabindex=/,'native order needs no tabindex overrides');
+});
+
 test('identical parts share visible references while preserving unique checkbox identities',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   for(const [kind,name,ref,group] of [['stud','Screw','B','studs'],['leg','Leg','L','legs'],['cam','Cam lock','D','cams']]){

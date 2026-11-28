@@ -3,7 +3,7 @@
 Current implementation context and environment caveats: [handoff-2026-11-28.md](handoff-2026-11-28.md). It supersedes the November 27 handoff.
 
 - Keep this a buildless HTML, CSS, and JavaScript demo. Avoid new runtime dependencies unless needed for the requested feature.
-- Preserve the real HTML controls drawn into the canvas, keyboard navigation, reduced-motion behavior, and the unsupported-browser fallback.
+- Preserve the real HTML controls drawn into the canvas, keyboard navigation, reduced-motion behavior, and the unsupported-browser fallback. Keep inventory checkbox DOM order: tabletop, screws, cam locks, screwdriver, then table legs. Keep internal part arrays in their existing order for geometry and saved-state compatibility.
 - Keep furniture and tools rigid. Seat fasteners before rotating them, keep drivers aligned with slots, and verify that attached parts remain aligned throughout assembly and reversal.
 - Use low, natural clearance paths with eased, overlapping movements. Never shorten a route by passing through another piece. Validate the full cam bodies and leg volumes, not just their centers. Keep three seconds per leg unless the user changes the pacing.
 - Assemble in internal instance order L1, L2, L3, L4. L1 goes to the top/back corner and L2 to its former spot. Within the second pair, L3 goes first into the former L4 corner and L4 takes the former L3 corner. Keep each numbered screw/cam attached to its matching leg.
