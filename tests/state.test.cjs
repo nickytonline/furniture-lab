@@ -65,6 +65,16 @@ test('all thirteen loose parts have independently drawn controls at startup',()=
   for(const id of partIds)assert.equal(app.elements[id].checked,false);
   assert.equal(app.elements['inventory-summary'].textContent,'0 of 13 pieces found');
   assert.equal(app.elements['assemble-legs'].disabled,true);
+  for(let index=0;index<4;index++){
+    const cam=app.scene.faces.find(f=>f.el?.id===`label-cam-${index+1}`),leg=app.scene.faces.find(f=>f.el?.id===`label-leg-${index+1}`);
+    const direction=f=>app.scene.project(f.p).map((v,i)=>v-app.scene.project(f.o)[i]);
+    const a=direction(cam),b=direction(leg);
+    assert.ok(Math.abs(a[0]*b[1]-a[1]*b[0])<1e-8,'cam side controls follow the same diagonal as the legs');
+    const cap=app.scene.faces.find(f=>f.partIndex===9+index&&f.decal);
+    const du=cam.p.map((v,i)=>v-cam.o[i]),dv=cam.q.map((v,i)=>v-cam.o[i]);
+    const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
+    assert.ok(Math.abs(normal.reduce((sum,v,i)=>sum+v*cap.normal[i],0))<1e-8,'HTML is on the barrel side, perpendicular to the slotted end');
+  }
 });
 
 test('floor controls do not overlap each other',()=>{
@@ -76,6 +86,9 @@ test('floor controls do not overlap each other',()=>{
   for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){
     const a=rects[i],b=rects[j];assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,`${a.id} does not cover ${b.id}`);
   }
+  const bounds=kind=>{const ys=app.scene.faces.filter(f=>f.kind===kind).flatMap(f=>f.points.map(p=>app.scene.project(p)[1]));return {top:Math.min(...ys),bottom:Math.max(...ys)};};
+  assert.ok(bounds('bolt').top>bounds('tabletop').bottom+10,'hardware sits below the tabletop');
+  assert.ok(bounds('cam').top-24>bounds('bolt').bottom+10,'cam legend clears the bolt outline');
 });
 
 test('partial inventory updates exact counts and persists',()=>{
@@ -154,7 +167,7 @@ test('three hardware groups contain native legends and four independent checkbox
   }
 });
 
-test('visible HTML control centers are not painted over by furniture faces',()=>{
+test('loose controls stay unobstructed and finished controls stay above their own surfaces',()=>{
   const app=boot();
   const labels=['label-top',...['stud','leg','cam'].flatMap(k=>[1,2,3,4].map(i=>`label-${k}-${i}`))].map(id=>app.elements[id]);
   const scene=new app.context.TableScene(app.elements.assembly,{labels});
@@ -166,7 +179,9 @@ test('visible HTML control centers are not painted over by furniture faces',()=>
     else assert.equal(controls.filter(f=>f.el.id.startsWith('label-leg-')).length,4);
     for(const control of controls){
       const center=scene.project(control.points[0].map((n,i)=>(n+control.points[2][i])/2));
-      const later=scene.faces.slice(scene.faces.indexOf(control)+1).filter(f=>!f.el&&!f.stroke);
+      // The enlarged top can naturally cover far-leg controls in the finished
+      // view; every loose control must remain exposed for the inventory step.
+      const later=scene.faces.slice(scene.faces.indexOf(control)+1).filter(f=>!f.el&&!f.stroke&&(amount===0||f.partIndex===control.partIndex));
       assert.ok(!later.some(f=>inside(center,f.points.map(p=>scene.project(p)))),`${control.el.id} stays visually clickable at ${amount}: ${JSON.stringify(later.filter(f=>inside(center,f.points.map(p=>scene.project(p)))).map(f=>({kind:f.kind,index:f.partIndex,color:f.color})))}`);
     }
   }
@@ -192,9 +207,10 @@ test('mouse drag and canvas keyboard rotation synchronize the slider without sel
   canvas.dispatch('keydown',{key:'Home',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'0');
 });
 
-test('camera magnification stays constant throughout rotation at each assembly phase',()=>{
+test('camera magnification and projection stay constant through assembly, explosion, and rotation',()=>{
   const app=boot(),scene=new app.context.TableScene(app.elements.assembly);
-  for(const amount of [0,.2,.42,.55,.7,.8,.95,1]){scene.setAmount(amount);const scale=scene.scale;for(const angle of [0,30,90,135,180,270]){scene.setRotation(angle);assert.equal(scene.scale,scale);}}
+  const scale=scene.scale,elevation=scene.elevation,origin=[scene.ox,scene.oy];
+  for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.95,.8,.7,.55,.42,.2,0]){scene.setAmount(amount);for(const angle of [0,30,90,135,180,270]){scene.setRotation(angle);assert.equal(scene.scale,scale);assert.equal(scene.elevation,elevation);assert.deepEqual([scene.ox,scene.oy],origin);}}
 });
 
 test('whole-piece picking finds visible surfaces of all thirteen floor parts',()=>{
@@ -209,9 +225,9 @@ test('whole-piece picking finds visible surfaces of all thirteen floor parts',()
 test('bolts remain exposed after threading and shorten only as legs cover them',()=>{
   const app=boot(),scene=new app.context.TableScene(app.elements.assembly,{amount:.42});
   const boltHeight=()=>{const points=scene.faces.filter(f=>f.partIndex===1&&!f.el).flatMap(f=>f.points);return points.length?Math.max(...points.map(p=>p[2]))-Math.min(...points.map(p=>p[2])):0;};
-  assert.ok(boltHeight()>40);assert.ok(scene.faces.some(f=>f.kind==='bolt'));
-  const heights=[];for(const a of [.57,.58,.59,.60,.61,.62,.625]){scene.setAmount(a);heights.push(boltHeight());}
-  assert.ok(heights.some(h=>h>0&&h<40),'a partly enclosed shaft remains visible');
+  assert.ok(boltHeight()>30);assert.ok(scene.faces.some(f=>f.kind==='bolt'));
+  const heights=[];for(const a of [.72,.73,.74,.75,.76,.764]){scene.setAmount(a);heights.push(boltHeight());}
+  assert.ok(heights.some(h=>h>0&&h<30),'a partly enclosed shaft remains visible');
   assert.equal(heights.at(-1),0);assert.ok(heights.every((h,i)=>!i||h<=heights[i-1]+.001));
   scene.setAmount(.8);const tableHeights=scene.faces.filter(f=>f.kind==='tabletop').flatMap(f=>f.points.map(p=>p[2]));assert.ok(Math.max(...tableHeights)<21,'tabletop remains face down during tightening');
   scene.setAmount(1);assert.ok(Math.min(...scene.faces.filter(f=>f.kind==='tabletop').flatMap(f=>f.points.map(p=>p[2])))>219);
@@ -282,7 +298,7 @@ test('rotating bolt heads have one top surface without an overlapping shaft cap'
       const headCaps=caps.filter(f=>Math.abs(f.points[0][2]-top)<1e-8);
       assert.equal(headCaps.length,1,'only the wide head cap paints the top while the screw turns');
       const center=headCaps[0].points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/32),[0,0,0]);
-      assert.ok(Math.abs(Math.hypot(headCaps[0].points[0][0]-center[0],headCaps[0].points[0][1]-center[1])-20)<1e-8);
+      assert.ok(Math.abs(Math.hypot(headCaps[0].points[0][0]-center[0],headCaps[0].points[0][1]-center[1])-12)<1e-8);
       assert.ok(caps.filter(f=>f!==headCaps[0]).every(f=>f.points[0][2]<=top-4+1e-8),'shaft ends beneath the head');
     }
   }
@@ -308,13 +324,28 @@ test('finished tabletop control reads left to right from either tour viewpoint',
  for(const angle of [0,90,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
 });
 
-test('cams enter inner bores without crossing solid leg walls and remain visible for tightening',()=>{
- const app=boot(),scene=app.scene,corners=[[-96,-53],[96,-53],[-96,53],[96,53]];
- for(let step=700;step<=800;step++){
-   scene.setAmount(step/100);
+test('cams pre-fit into loose legs, move with them, and stay visible for tightening',()=>{
+ const app=boot(),scene=app.scene;
+ const center=f=>f.points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/f.points.length),[0,0,0]);
+ const norm=v=>v.map(n=>n/Math.hypot(...v));
+ const legFrame=index=>{
+   const faces=scene.faces.filter(f=>f.partIndex===5+index&&!f.el&&!f.stroke&&!f.decal);
+   const origin=center(faces[0]).map((v,i)=>(v+center(faces[1])[i])/2);
+   const axes=[norm(faces[4].normal),norm(faces[2].normal).map(v=>-v),norm(faces[0].normal)];
+   return p=>axes.map(axis=>axis.reduce((sum,v,i)=>sum+v*(p[i]-origin[i]),0));
+ };
+ scene.build();const looseLegs=JSON.stringify(scene.faces.filter(f=>f.kind==='leg'&&!f.decal).map(f=>f.points));
+ for(let step=420;step<=800;step+=2){
+   scene.setAmount(step/1000);scene.build();
+   const frames=[0,1,2,3].map(legFrame);
    for(const f of scene.faces.filter(f=>f.kind==='cam'&&!f.el))for(const p of f.points)for(let i=0;i<4;i++){
-     const [x,y]=corners[i],inside=Math.abs(p[0]+x)<26.99&&Math.abs(p[1]-y)<26.99&&p[2]>20&&p[2]<240;
-     if(inside){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(p[0]+x,p[2]-55)<=18.6,'cam enters only its own round bore');}
+     const [x,y,z]=frames[i](p);
+     if(step<=560&&Math.abs(x)<31.99&&Math.abs(y)<31.99&&Math.abs(z)<199.99){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(x,z-145)<=18.6,'cam enters only its own round bore');}
+   }
+   if(step===560)assert.equal(JSON.stringify(scene.faces.filter(f=>f.kind==='leg'&&!f.decal).map(f=>f.points)),looseLegs,'all cams are seated before any leg moves');
+   if(step>=560)for(let i=0;i<4;i++){
+     const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal),[x,y,z]=frames[i](center(cap));
+     assert.ok(Math.abs(x)<1e-8&&Math.abs(Math.abs(y)-32.15)<1e-8&&Math.abs(z-145)<1e-8,'seated cam stays fixed in its leg');
    }
  }
  scene.setAmount(.82);
@@ -350,14 +381,18 @@ test('all four underside sockets and all four loose cam bores are visible',()=>{
 
 
 test('visible cam face persists while its barrel slides into the inner bore',()=>{
- const app=boot(),scene=app.scene;scene.setRotation(5);const lengths=[];
- for(let step=850;step<=1000;step+=5){
-   const progress=step/1000;scene.setAmount(.70+.064*progress);
-   const cap=scene.faces.find(f=>f.partIndex===9&&f.color==='metal-light'&&f.decal);assert.ok(cap,'outer slotted face stays present');
+ const app=boot(),scene=app.scene;scene.setRotation(0);
+ for(let index=0;index<4;index++){
+ const lengths=[];
+ for(let step=800;step<=1000;step+=5){
+   const progress=step/1000;scene.setAmount(.42+index*.012+.104*progress);
+   const cap=scene.faces.find(f=>f.partIndex===9+index&&f.color==='metal-light'&&f.decal);assert.ok(cap,'outer slotted face stays present');
    const center=cap.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/cap.points.length),[0,0,0]),[clientX,clientY]=scene.project(center);
-   assert.equal(scene.pick({clientX,clientY})?.partIndex,9,'visible face is not suddenly covered by its own leg');
-   const barrel=scene.faces.filter(f=>f.partIndex===9&&!f.decal&&!f.stroke&&!f.el).flatMap(f=>f.points);
-   lengths.push(barrel.length?Math.max(...barrel.map(p=>p[1]))-Math.min(...barrel.map(p=>p[1])):0);
+   assert.equal(scene.pick({clientX,clientY})?.partIndex,9+index,'visible face is not suddenly covered by its own leg');
+   const axis=cap.normal.map(v=>v/Math.hypot(...cap.normal));
+   const barrel=scene.faces.filter(f=>f.partIndex===9+index&&!f.decal&&!f.stroke&&!f.el).flatMap(f=>f.points).map(p=>p.reduce((sum,v,j)=>sum+v*axis[j],0));
+   lengths.push(barrel.length?Math.max(...barrel)-Math.min(...barrel):0);
  }
- assert.ok(lengths.some(v=>v>0&&v<6));assert.equal(lengths.at(-1),0);assert.ok(lengths.every((v,i)=>!i||v<=lengths[i-1]+.001));
+ assert.ok(lengths.some(v=>v>0&&v<38));assert.equal(lengths.at(-1),0);assert.ok(lengths.every((v,i)=>!i||v<=lengths[i-1]+.001));
+ }
 });

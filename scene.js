@@ -5,7 +5,8 @@
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
-  const corners = [[-96, -53], [96, -53], [-96, 53], [96, 53]];
+  const corners = [[-170, -120], [170, -120], [-170, 120], [170, 120]];
+  const legHalf=200, legSide=32, boreHeight=legHalf-55;
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   function transform(center, yaw = 0, pitch = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -85,7 +86,9 @@
     }
     raw(p) {
       const c = Math.cos(this.yaw), s = Math.sin(this.yaw), x = p[0] * c - p[1] * s, z = p[0] * s + p[1] * c;
-      return [(x - z) * .86, (x + z) * this.elevation - p[2], x + z + 2 * this.elevation * p[2]];
+      // Equal-length, perpendicular screen axes keep this an orthographic camera,
+      // rather than stretching the board with an oblique projection.
+      return [(x - z) * .86, (x + z) * this.elevation - p[2]*this.verticalScale, x + z + 2 * this.elevation / this.verticalScale * p[2]];
     }
     project(p) { const q = this.raw(p); return [this.ox + q[0] * this.scale, this.oy + q[1] * this.scale]; }
     face(points, color, line = true, normal = null) { this.faces.push({ points, color, line, normal, kind:this.partKind,partIndex:this.partIndex }); }
@@ -125,6 +128,30 @@
       }
     }
     disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal);this.faces.at(-1).decal=true; }
+    camBarrel(t,bottom,top,mouth) {
+      if(bottom>=top-.0001)return;
+      const zero=t([0,0,0]),normal=n=>t(n).map((v,i)=>v-zero[i]);
+      const point=(angle,r,z)=>t([Math.cos(angle)*r,Math.sin(angle)*r,z]);
+      const lip=top-4, opening=.85;
+      // A hollow C-shaped barrel receives the connector through its side.
+      // Keep a solid slotted lid, with real inner walls visible in the opening.
+      for(let i=0;i<32;i++){
+        const a=mouth+opening+i*(Math.PI*2-2*opening)/32,b=mouth+opening+(i+1)*(Math.PI*2-2*opening)/32,m=(a+b)/2;
+        this.face([point(a,18,bottom),point(b,18,bottom),point(b,18,top),point(a,18,top)],'metal',false,normal([Math.cos(m),Math.sin(m),0]));
+        if(bottom<lip){
+          this.face([point(a,13,bottom),point(a,13,lip),point(b,13,lip),point(b,13,bottom)],'metal-dark',false,normal([-Math.cos(m),-Math.sin(m),0]));
+          this.faces.at(-1).pocket=true;
+        }
+        this.face([point(a,13,bottom),point(b,13,bottom),point(b,18,bottom),point(a,18,bottom)],'metal-dark',false,normal([0,0,-1]));
+      }
+      for(let i=0;i<10;i++){
+        const a=mouth-opening+i*2*opening/10,b=mouth-opening+(i+1)*2*opening/10,m=(a+b)/2;
+        this.face([point(a,18,Math.max(bottom,lip)),point(b,18,Math.max(bottom,lip)),point(b,18,top),point(a,18,top)],'metal-light',false,normal([Math.cos(m),Math.sin(m),0]));
+      }
+      if(bottom<lip)for(const [angle,side]of [[mouth-opening,1],[mouth+opening,-1]]){
+        this.face([point(angle,13,bottom),point(angle,18,bottom),point(angle,18,lip),point(angle,13,lip)],'metal-dark',false,normal([-Math.sin(angle)*side,Math.cos(angle)*side,0]));
+      }
+    }
     control(el,t,origin,u,v,width,height,enabled=true,sortCenter=null) {
       if(!el) return;
       const o=t(origin), p=t(add(origin,u)), q=t(add(origin,v));
@@ -138,49 +165,51 @@
     build() {
       this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
       const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
-      this.elevation=.72-.2*smooth(a/.4);
+      this.elevation=.52;
+      this.verticalScale=Math.sqrt(2*(.86**2-this.elevation**2));
       // Assemble on the tabletop's upper surface, with its underside facing up.
       // The final operation turns the complete rigid table over as one object.
       const turn=finish*Math.PI, c=Math.cos(turn), sn=Math.sin(turn);
-      const clearance=Math.max(0,142*Math.abs(sn)+120*Math.abs(c)-120);
-      const world=p=>[p[0]*c+(p[2]-120)*sn,p[1],120-p[0]*sn+(p[2]-120)*c+clearance];
+      const pivot=legHalf+10;
+      const clearance=Math.max(0,230*Math.abs(sn)+pivot*Math.abs(c)-pivot);
+      const world=p=>[p[0]*c+(p[2]-pivot)*sn,p[1],pivot-p[0]*sn+(p[2]-pivot)*c+clearance];
       const wrap=t=>p=>world(t(p));
       const visible=(t,n)=>{const o=t([0,0,0]);return this.raw(t(n).map((v,i)=>v-o[i]))[2]>0;};
       this.partKind='tabletop'; this.partIndex=0;
-      const topCenter=mix(floorPoint(-180,-80,10),[0,0,10],flip);
+      const topCenter=mix(floorPoint(-230,-200,10),[0,0,10],flip);
       topCenter[2]+=150*Math.sin(flip*Math.PI);
-      const tt=wrap(transform(topCenter,-Math.PI/5*(1-flip),Math.PI*flip));
-      this.cube(tt,284,196,20);
+      const tt=wrap(transform(topCenter,-Math.PI/6*(1-flip),Math.PI*flip));
+      this.cube(tt,460,340,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
       const topOrigin=tt([0,0,0]),topRight=tt([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
-      const labelWidth=topSide<0?180:236,labelHeight=topSide<0?76:100;
+      const labelWidth=topSide<0?300:400,labelHeight=topSide<0?160:220;
       this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2]);
       // Four sockets remain visible on the underside while the bolts approach.
-      if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),13,'hole');
+      if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),7,'hole');
       this.topInFront=visible(tt,[0,0,1]);
       for(let i=0;i<4;i++) {
         const [cx,cz]=corners[i], sign=cz<0?1:-1;
         const boltT=clamp((a-.18-i*.018)/.166), approach=smooth(boltT/.68), screw=smooth((boltT-.68)/.32);
-        const legT=clamp((a-.42-i*.025)/.205), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
-        const cams=clamp((a-.70-i*.012)/.064);
-        const legCenter=mix(floorPoint(320,-230+i*150,27),[-cx,cz,208],travel);
-        legCenter[2]-=78*seat;
+        const legT=clamp((a-.56-i*.012)/.204), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
+        const cams=clamp((a-.42-i*.012)/.104);
+        const legCenter=mix(floorPoint(380,-340+i*260,legSide),[-cx,cz,legHalf+100],travel);
+        legCenter[2]-=80*seat;
         const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-travel),Math.PI/2+Math.PI/2*travel));
-        this.partKind='leg'; this.partIndex=5+i; this.cube(lt,54,54,220);
+        this.partKind='leg'; this.partIndex=5+i; this.cube(lt,legSide*2,legSide*2,legHalf*2);
         // The axial bore receives the bolt; the transverse bore receives the cam.
-        if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],110.15]),21,'hole');
+        if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],legHalf+.15]),13,'hole');
         const side=visible(lt,[0,1,0])?1:-1;
         const legOrigin=lt([0,0,0]),legAlong=lt([0,0,1]),legDirection=this.raw(legAlong.map((v,j)=>v-legOrigin[j]))[0]<-.01?-1:1;
-        this.control(this.labels[5+i],lt,[-legDirection*side*23,side*27.2,legDirection>0?-105:19],[0,0,legDirection],[side*legDirection,0,0],124,46,this.showLabels,[0,side*27.2,0]);
-        const bore=p=>lt([p[0],sign*27.15,75+p[1]]);
+        this.control(this.labels[5+i],lt,[-legDirection*side*28,side*(legSide+.2),legDirection>0?-195:35],[0,0,legDirection],[side*legDirection,0,0],230,56,this.showLabels,[0,side*(legSide+.2),0]);
+        const bore=p=>lt([p[0],sign*(legSide+.15),boreHeight+p[1]]);
         if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
         // A bolt moves over its socket, then visibly turns while threading down.
         // Clip only the shaft inside wood: the exposed segment shortens continuously.
-        const bc=mix(floorPoint(-280+i*85,140,31),[-cx,cz,63],approach);
+        const bc=mix(floorPoint(-280+i*85,225,31),[-cx,cz,70],approach);
         bc[2]-=24*screw;
         const bottom=bc[2]-31, top=bc[2]+31;
         const exposedBottom=approach>=.999?Math.max(20,bottom):bottom;
-        const exposedTop=travel>=.999?Math.min(top,legCenter[2]-110):top;
+        const exposedTop=travel>=.999?Math.min(top,legCenter[2]-legHalf):top;
         const bt=wrap(transform(bc,screw*Math.PI*6));
         this.partKind='bolt'; this.partIndex=1+i;
         if(exposedTop>exposedBottom+.001){
@@ -189,41 +218,45 @@
           const shaftTop=Math.min(exposedTop,top-4);
           if(shaftTop>exposedBottom+.001){
             const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+shaftTop)/2],screw*Math.PI*6));
-            this.cylinder(exposed,12,shaftTop-exposedBottom,null,true);
+            this.cylinder(exposed,6,shaftTop-exposedBottom,null,true);
           }
           // Rotating slot and head give the thread rotation a visible reference.
-          if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),20,4,0);
+          if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),12,4,0);
         }
-        this.control(this.labels[1+i],bt,[-10,-15,31.2],[1,0,0],[0,1,0],20,30,this.showLabels&&exposedTop>=top-.01,[0,0,31.2]);
-        const target=[-cx,cz+sign*24,55], floorCam=floorPoint(-280+i*85,240,3);
-        // Lift above the legs, cross into their open interior, lower to the bore,
-        // then insert along its axis. No cam passes through a solid leg wall.
+        this.control(this.labels[1+i],bt,[-6,-9,31.2],[1,0,0],[0,1,0],12,18,this.showLabels&&exposedTop>=top-.01,[0,0,31.2]);
+        const camDepth=38, front=camDepth/2;
+        const target=lt([0,sign*(legSide-front),boreHeight]), approachCam=lt([0,sign*(legSide+front+16),boreHeight]);
+        const floorCam=floorPoint(-280+i*85,495,18);
+        // Pre-fit cams into the loose legs, then carry them rigidly with the legs.
+        // Approach each side bore from outside before sliding axially into it.
         let cc;
-        if(cams<.25)cc=mix(floorCam,[floorCam[0],floorCam[1],290],smooth(cams/.25));
-        else if(cams<.55)cc=mix([floorCam[0],floorCam[1],290],[-cx,0,290],smooth((cams-.25)/.3));
-        else if(cams<.85)cc=mix([-cx,0,290],[-cx,0,55],smooth((cams-.55)/.3));
-        else cc=mix([-cx,0,55],target,smooth((cams-.85)/.15));
-        const angle=sign*Math.PI/2*smooth(cams/.25);
-        const ct=wrap(p=>[cc[0]+p[0],cc[1]+p[1]*Math.cos(angle)+p[2]*Math.sin(angle),cc[2]-p[1]*Math.sin(angle)+p[2]*Math.cos(angle)]);
+        if(cams<.2)cc=mix(floorCam,[floorCam[0],floorCam[1],110],smooth(cams/.2));
+        else if(cams<.55)cc=mix([floorCam[0],floorCam[1],110],[approachCam[0],approachCam[1],110],smooth((cams-.2)/.35));
+        else if(cams<.8)cc=mix([approachCam[0],approachCam[1],110],approachCam,smooth((cams-.55)/.25));
+        else cc=mix(approachCam,target,smooth((cams-.8)/.2));
+        const legZero=lt([0,0,0]),tilt=Math.PI/2*(1-smooth(cams/.55));
+        const ct=p=>{
+          const v=p[1]*Math.cos(tilt)-p[2]*Math.sin(tilt),w=p[1]*Math.sin(tilt)+p[2]*Math.cos(tilt);
+          return add(cc,lt([p[0],sign*w,-sign*v]).map((value,j)=>value-legZero[j]));
+        };
         this.partKind='cam'; this.partIndex=9+i;
-        this.camInsertion[i]=cams>=.85;
+        this.camInsertion[i]=cams>=.8;
         const zero=ct([0,0,0]),normal=ct([0,0,1]).map((v,j)=>v-zero[j]);
         this.camFacing[i]=this.raw(normal)[2]>0;
         // Clip the portion enclosed by the bore, keeping the outer slotted face.
         // No opacity or final-frame geometry swap is involved in insertion.
-        const borePlane=sign*(cz+sign*27-cc[1]);
-        const barrelBottom=cams>=.85?Math.max(-3,Math.min(3,borePlane)):-3;
-        if(barrelBottom<3-.0001){
-          const middle=(barrelBottom+3)/2;
-          this.cylinder(p=>ct([p[0],p[1],p[2]+middle]),18,3-barrelBottom);
-        }
-        const faceTransform=p=>ct([p[0],p[1],3.15+(p[2]||0)]);
+        const insertion=smooth((cams-.8)/.2);
+        const barrelBottom=Math.max(-front,front-(1-insertion)*(camDepth+16));
+        const mouth=-Math.PI+sign*Math.PI/2*smooth(cams/.55)+this.camTurns[i]*Math.PI;
+        this.camBarrel(ct,barrelBottom,front,mouth);
+        const faceTransform=p=>ct([p[0],p[1],front+.15+(p[2]||0)]);
         this.face(Array.from({length:32},(_,j)=>faceTransform([Math.cos(j*Math.PI/16)*18,Math.sin(j*Math.PI/16)*18,0])),'metal-light',true,normal);
         this.faces.at(-1).decal=true;
-        const slot=this.camTurns[i]*Math.PI;
+        const slot=mouth+Math.PI/2;
         this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
-        this.control(this.labels[9+i],ct,[-10,-15,3.2],[1,0,0],[0,1,0],20,30,this.showLabels&&cams<.85);
-        this.control(this.camButtons[i],ct,[-21,-21,3.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,3.3]);
+        const camRead=this.raw(ct([0,0,1]).map((v,j)=>v-zero[j]))[0]>=0?1:-1;
+        this.control(this.labels[9+i],ct,[-camRead*8,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,16,this.showLabels&&cams<.8);
+        this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,front+.3]);
       }
     }
     drawGroupOutlines() {
@@ -257,8 +290,7 @@
       if(!this.width || !this.height) return;
       if(!this.faces)this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      // The framing depends on assembly progress, never camera yaw.
-      // Move closer as loose parts come together; hold the framing during the final turn.
+      // Keep both magnification and framing fixed throughout the whole motion.
       if(!TableScene.frameBounds){
         const amount=this.amount, labels=this.labels, buttons=this.camButtons;
         this.labels=[];this.camButtons=[];
@@ -269,20 +301,16 @@
           for(const f of this.faces)for(const p of f.points){
             const radius=Math.hypot(p[0],p[1])*Math.SQRT2;
             extent=Math.max(extent,.86*radius);
-            lower=Math.min(lower,-this.elevation*radius-p[2]);
-            upper=Math.max(upper,this.elevation*radius-p[2]);
+            lower=Math.min(lower,-this.elevation*radius-p[2]*this.verticalScale);
+            upper=Math.max(upper,this.elevation*radius-p[2]*this.verticalScale);
           }
           samples.push({extent,lower,upper});
         }
-        const envelope=values=>({extent:Math.max(...values.map(v=>v.extent)),lower:Math.min(...values.map(v=>v.lower)),upper:Math.max(...values.map(v=>v.upper))});
-        const finishBounds=envelope(samples.slice(80));
-        TableScene.frameBounds=samples.map((sample,i)=>i>=80?finishBounds:envelope([...samples.slice(Math.max(0,i-4),i+5),...(i>75?[finishBounds]:[])]));
+        TableScene.frameBounds={extent:Math.max(...samples.map(v=>v.extent)),lower:Math.min(...samples.map(v=>v.lower)),upper:Math.max(...samples.map(v=>v.upper))};
         this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
         this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
       }
-      const progress=this.amount*100,index=Math.min(99,Math.floor(progress)),fraction=progress-index;
-      const left=TableScene.frameBounds[index],right=TableScene.frameBounds[index+1];
-      const extent=left.extent+(right.extent-left.extent)*fraction,lower=left.lower+(right.lower-left.lower)*fraction,upper=left.upper+(right.upper-left.upper)*fraction,padding=28;
+      const {extent,lower,upper}=TableScene.frameBounds,padding=28;
       this.scale=Math.min((this.width-2*padding)/(2*extent),(this.height-2*padding)/(upper-lower));
       this.ox=this.width/2;this.oy=(this.height-(lower+upper)*this.scale)/2;
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);

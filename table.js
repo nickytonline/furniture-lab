@@ -19,7 +19,7 @@
   const steps = [
     { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, and four round cam locks.', tip: 'Tick each piece in the drawing. The packing list counts every loose piece. Bolts, legs, and cam locks each have their own checkbox group.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams', view: 0, caption: 'The parts, laid out' },
     { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Thread a bolt into each of the four upward-facing sockets, leaving its head exposed.', tip: 'Watch each bolt turn into its socket. Its exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs', view: 42, caption: 'Tabletop face down · bolts fitted' },
-    { title: 'Attach the legs.', description: 'Slide each leg onto its connector bolt. Fit the round cam lock in the side bore, then give the slotted cam a half-turn to grip the bolt head.', tip: 'The leg stays still. Turn only the slotted cam with a flat-head screwdriver. Rotate the view to reach each joint, or use automatic assembly.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
+    { title: 'Attach the legs.', description: 'Fit a cylindrical cam lock into each loose leg, with its side opening facing the bolt hole. Slide the legs onto the connector bolts, then turn each slotted cam to capture its bolt head.', tip: 'Seat the cams before fitting the legs. Once the legs are in place, turn only the cams with a flat-head screwdriver to lock the joints.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
     { title: 'Check your table.', description: 'Turn the table upright and set it on a level floor. Check that all four feet touch the ground and each joint feels secure.', tip: 'If a joint feels loose, turn the table back over and check the fit before using it.', needs: 'Your assembled table', view: 100, caption: 'Ready for its little corner' }
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`))];
@@ -32,7 +32,7 @@
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const camViewAngle=5;
   const tourAngle=value=>camViewAngle*smooth((value-65)/5)+180*smooth((value-86)/4)-(camViewAngle+90)*smooth((value-96)/4);
-  const timeline=[[0,0],[70,10000],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
+  const timeline=[[0,0],[42,6500],[56,10500],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
   function mapTimeline(value,inverse=false){
     const x=inverse?1:0,y=1-x;
     for(let i=1;i<timeline.length;i++)if(value<=timeline[i][x]){const a=timeline[i-1],b=timeline[i];return a[y]+(b[y]-a[y])*clamp((value-a[x])/(b[x]-a[x]));}
@@ -55,15 +55,15 @@
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
-    const milestones = {top:18, studs:42, legs:70, cams:96};
+    const milestones = {top:18, studs:42, legs:80, cams:96};
     for (const name of Object.keys(milestones)) {
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
       $(`inventory-${name}`).dataset.assembly = connected ? 'connected' : preview > 0 ? 'active' : 'waiting';
     }
     $('studs-assembly').textContent = preview >= 42 ? '4 of 4 bolts fitted' : preview > 18 ? 'Fitting bolts…' : 'On the floor';
-    $('legs-assembly').textContent = preview >= 70 ? '4 of 4 positioned' : preview > 42 ? 'Positioning legs…' : 'On the floor';
+    $('legs-assembly').textContent = preview >= 80 ? '4 of 4 positioned' : preview > 56 ? 'Positioning legs…' : 'On the floor';
     $('top-assembly').textContent = preview >= 100 ? 'Upright and ready' : preview >= 18 ? 'Face down on the floor' : preview > 0 ? 'Turning face down…' : 'On the floor';
-    $('cams-assembly').textContent = `${locked} of 4 tightened`;
+    $('cams-assembly').textContent = preview < 42 ? 'On the floor' : preview < 56 ? 'Fitting into loose legs…' : preview < 80 ? 'Seated in legs · unlocked' : `${locked} of 4 tightened`;
     renderManual();
   }
   function setPreview(value) {
@@ -78,7 +78,7 @@
       setRotation(camera,false);
     }else if(value>=99.999){camera=90;setRotation(camera,false);}
     scene.setFrame(value / 100, state.camTurns,camera); renderAssemblyLegend(); updatePlay();
-    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<70?'Lower each leg onto its bolt':value<80?'Fit the cam locks':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
+    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<56?'Fit the cam locks into the loose legs':value<80?'Lower the legs with their cams onto the bolts':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
   }
   function setRotation(degrees,draw=true) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
@@ -86,8 +86,7 @@
   }
   function selectJoint(index) {
     state.selectedJoint = index;
-    const corners = [[-96,-53],[96,-53],[-96,53],[96,53]];
-    const [x,z]=corners[index]; setRotation(z<0?camViewAngle:camViewAngle+180); renderManual();
+    setRotation(index<2?camViewAngle:camViewAngle+180); renderManual();
   }
   function turnCam(index) {
     if (preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;
