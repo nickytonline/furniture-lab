@@ -41,7 +41,7 @@ Every visit starts unchecked. Inventory and manual cam progress persist in local
 node --test tests/*.test.cjs
 ```
 
-The dependency-free tests execute the actual controller and renderer through a small DOM/canvas harness. The 31 checks cover paint-callback stability, the timed two-sided tightening sequence, whole-piece picking/focus, mouse and keyboard rotation, and independent part counts, manual/automatic assembly, camera rotation, storage, fixed completion controls, native fieldset markup, surface-control overlap and occlusion, framing through a full orbit, and Translator availability/download/failure behavior.
+The dependency-free tests execute the actual controller and renderer through a small DOM/canvas harness. The 32 checks cover paint-callback stability, non-overlapping screw-head surfaces, the timed two-sided tightening sequence, whole-piece picking/focus, mouse and keyboard rotation, and independent part counts, manual/automatic assembly, camera rotation, storage, fixed completion controls, native fieldset markup, surface-control overlap and occlusion, framing through a full orbit, and Translator availability/download/failure behavior.
 
 Geometry-only renders were inspected separately to correct solid faces, upright bolts, hidden joints, and recessed cams. These are not Chrome screenshots. The development sandbox cannot launch Chrome, and the browser connector reports a closed target, so the latest native HTML hit testing and live page appearance still need a Chrome check. No automated browser QA pass is claimed.
 

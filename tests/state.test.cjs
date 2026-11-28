@@ -272,6 +272,22 @@ test('native paint keeps drawable snapshots stable and bolt labels above their o
   assert.deepEqual(app.paintMutations,[],'no drawable DOM changes occur during paint');
 });
 
+test('rotating bolt heads have one top surface without an overlapping shaft cap',()=>{
+  const {scene}=boot();
+  for(let frame=580;frame<=700;frame++){
+    scene.setAmount(frame/2000);
+    for(let index=1;index<=4;index++){
+      const caps=scene.faces.filter(f=>f.partIndex===index&&!f.el&&!f.stroke&&f.points.length===32&&f.points.every(p=>Math.abs(p[2]-f.points[0][2])<1e-8));
+      const top=Math.max(...caps.map(f=>f.points[0][2]));
+      const headCaps=caps.filter(f=>Math.abs(f.points[0][2]-top)<1e-8);
+      assert.equal(headCaps.length,1,'only the wide head cap paints the top while the screw turns');
+      const center=headCaps[0].points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/32),[0,0,0]);
+      assert.ok(Math.abs(Math.hypot(headCaps[0].points[0][0]-center[0],headCaps[0].points[0][1]-center[1])-20)<1e-8);
+      assert.ok(caps.filter(f=>f!==headCaps[0]).every(f=>f.points[0][2]<=top-4+1e-8),'shaft ends beneath the head');
+    }
+  }
+});
+
 test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
   app.tick(16500);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);

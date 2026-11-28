@@ -184,8 +184,13 @@
         const bt=wrap(transform(bc,screw*Math.PI*6));
         this.partKind='bolt'; this.partIndex=1+i;
         if(exposedTop>exposedBottom+.001){
-          const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+exposedTop)/2],screw*Math.PI*6));
-          this.cylinder(exposed,12,exposedTop-exposedBottom,null,true);
+          // End the shaft beneath the head. Coplanar shaft/head caps swap paint
+          // order as rotation changes floating-point depth, making the top flicker.
+          const shaftTop=Math.min(exposedTop,top-4);
+          if(shaftTop>exposedBottom+.001){
+            const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+shaftTop)/2],screw*Math.PI*6));
+            this.cylinder(exposed,12,shaftTop-exposedBottom,null,true);
+          }
           // Rotating slot and head give the thread rotation a visible reference.
           if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),20,4,0);
         }
