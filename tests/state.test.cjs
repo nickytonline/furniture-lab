@@ -163,7 +163,7 @@ test('completion keeps assembly available and marks the fixed status ready',()=>
 
 test('automatic assembly positions all parts and tightens all four cams',()=>{
   const app=boot();app.inventory();app.click('assemble-legs');
-  assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 of 4 tightened');
+  assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 / 4 tightened');
   assert.equal(app.elements.progress.value,4,'finished assembly completes the booklet');
   assert.ok(partIds.every(id=>app.elements[id].checked));
 });

@@ -2,6 +2,8 @@
 
 A buildless HTML-in-canvas furniture experiment: a small table named **TIGERTASS** (Swedish: tiger paw). Open `index.html` to build the table.
 
+The instruction-sheet presentation takes cues from [IKEA’s NÄSINGE assembly manual](https://www.ikea.com/us/en/assembly_instructions/naesinge-table-white__AA-2495115-1-100.pdf): numbered steps, illustrated parts, quantities, and minimal prose. The interface calls the cam connector fasteners “Screws,” uses B1–B4 and D1–D4 to connect instructions to the drawing, and shows assembly status only when useful. Idle pieces have no location descriptions. Legacy internal IDs remain unchanged so saved progress still works.
+
 ## Run
 
 Open the HTML files directly in Google Chrome, or serve the folder:

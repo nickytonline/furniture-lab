@@ -99,8 +99,8 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-content { flex: 1; }
 .step-content h2 { font-size: 30px; margin: 12px 0 16px; }
 #step-description { color: var(--color-muted); font-size: 15px; line-height: 1.7; }
-.instruction-note { margin: 24px 0; display: flex; gap: 12px; align-items: flex-start; padding: 16px; background: var(--color-tint); color: var(--color-ink); border-radius: var(--radius-sm); font-size: 13px; }
-.instruction-note > span { border: 1px solid var(--color-accent); border-radius: 50%; width: 18px; height: 18px; flex-shrink: 0; text-align: center; font-size: 11px; color: var(--color-accent); }
+.instruction-note { margin: 24px 0; display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-block: 1px solid var(--color-rule); color: var(--color-ink); font-size: 13px; }
+.instruction-note > span { border: 1px solid currentColor; border-radius: 50%; width: 18px; height: 18px; flex-shrink: 0; text-align: center; font-size: 11px; }
 .needed { margin: 20px 0 32px; }
 .needed p { margin-top: 8px; font-size: 13px; }
 .packing-list { margin: 0; padding: 24px; border-bottom: 1px solid var(--color-rule); }
@@ -135,7 +135,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .joint-selector button[aria-pressed=true] { color: var(--color-accent); border-color: var(--color-accent); }
 #assembly { touch-action: none; }
 #assembly[data-manipulating=true], #assembly[data-manipulating=true] * { user-select: none; -webkit-user-select: none; }
-.packing-list tbody th small { display: block; font-weight: 400; font-size: 11px; color: var(--color-muted); margin-top: 4px; }
+.packing-list tbody th small { display: block; min-block-size: 1.5em; font-weight: 400; font-size: 11px; color: var(--color-muted); margin-top: 4px; }
 .part-symbol { display: block; font-size: 28px; line-height: 1.2; margin-bottom: 8px; color: var(--color-ink); }
 .packing-list tr[data-assembly=active] { background: var(--color-tint); color: var(--color-accent); }
 .packing-list tr[data-assembly=connected] { background: var(--color-tint); }
@@ -251,7 +251,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-content { min-height: 0; }
 .step-content h2 { font-size: 23px; margin: 6px 0 10px; }
 #step-description { font-size: 13px; line-height: 1.5; }
-.instruction-note { margin: 12px 0; padding: 10px; font-size: 12px; }
+.instruction-note { margin: 12px 0; padding: 10px 0; font-size: 12px; }
 .needed { margin: 12px 0; }
 .needed p { font-size: 12px; margin-top: 4px; }
 .completion-control { font-size: 12px; min-height: 36px; }

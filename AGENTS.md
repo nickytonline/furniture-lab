@@ -11,3 +11,4 @@
 - Check responsive layouts and native HTML-in-canvas interactions in a supported browser when available. Clearly distinguish geometry/harness checks from browser verification; do not claim screenshots or browser tests that were not run.
 - Make small, coherent commits as work is completed, using Conventional Commits such as `feat:`, `fix:`, `test:`, and `docs:`. Preserve unrelated user changes and do not push unless requested.
 - Keep README behavior and verification notes consistent with the implementation.
+- Follow an IKEA-inspired instruction-sheet style: illustrations, part references, quantities, and concise action steps. Use “Screws” in user-facing copy for the cam connector fasteners; avoid filler such as “on the floor.” Preserve descriptive accessible names and keyboard help.

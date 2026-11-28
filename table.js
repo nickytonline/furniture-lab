@@ -17,10 +17,10 @@
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
   if(resumeState)resumeState=state; state=initialState;
   const steps = [
-    { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, four round cam locks, and the included flat-head screwdriver.', tip: 'Check the pieces yourself, or choose Assemble table to check them automatically as they are fitted. Enable Magnifier for a closer look anywhere in the drawing.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams · 1 screwdriver', view: 0, caption: 'The parts, laid out' },
-    { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Place each bolt tip in its socket, then use a flat-head screwdriver to thread it in, leaving its head exposed.', tip: 'The screwdriver engages each seated bolt before turning it. The exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs · flat-head screwdriver', view: 42, caption: 'Tabletop face down · bolts fitted' },
-    { title: 'Attach the legs.', description: 'Fit a cylindrical cam lock into each loose leg, with its side opening facing the bolt hole. Slide the legs onto the connector bolts, then turn each slotted cam to capture its bolt head.', tip: 'Seat the cams before fitting the legs. Once the legs are in place, turn only the cams with a flat-head screwdriver to lock the joints.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
-    { title: 'Check your table.', description: 'Turn the table upright and set it on a level floor. Check that all four feet touch the ground and each joint feels secure.', tip: 'If a joint feels loose, turn the table back over and check the fit before using it.', needs: 'Your assembled table', view: 100, caption: 'Ready for its little corner' }
+    { title: 'Check the parts.', description: 'Match the pieces to the parts list.', tip: 'Use a soft surface to protect the tabletop.', needs: '1 tabletop · 4 screws · 4 legs · 4 cam locks · 1 screwdriver', view: 0, caption: 'Parts' },
+    { title: 'Fit the screws.', description: 'Turn the tabletop face down. Screw B1–B4 into the four holes.', tip: 'Leave the screw heads exposed for the cam locks.', needs: '1 tabletop · 4 screws · 1 screwdriver', view: 42, caption: 'Fit the screws' },
+    { title: 'Attach the legs.', description: 'Insert cam locks D1–D4 into the legs. Fit the legs over the screws, then tighten the cams.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks · 1 screwdriver', view: 80, caption: 'Tighten the cam locks' },
+    { title: 'Check the table.', description: 'Turn the table upright. Check all four joints and feet.', tip: 'If a joint is loose, check its fit and tighten the cam.', needs: 'Assembled table', view: 100, caption: 'Assembly complete' }
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {all:$('all-parts-legend'),bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
@@ -63,11 +63,11 @@
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
       $(`inventory-${name}`).dataset.assembly = connected ? 'connected' : preview > 0 ? 'active' : 'waiting';
     }
-    $('studs-assembly').textContent = preview >= 42 ? '4 of 4 bolts fitted' : preview > 18 ? 'Fitting bolts…' : 'On the floor';
-    $('legs-assembly').textContent = preview >= 80 ? '4 of 4 positioned' : preview > 56 ? 'Positioning legs…' : 'On the floor';
-    $('top-assembly').textContent = preview >= 100 ? 'Upright and ready' : preview >= 18 ? 'Face down on the floor' : preview > 0 ? 'Turning face down…' : 'On the floor';
-    $('cams-assembly').textContent = preview < 42 ? 'On the floor' : preview < 56 ? 'Fitting into loose legs…' : preview < 80 ? 'Seated in legs · unlocked' : `${locked} of 4 tightened`;
-    $('screwdriver-assembly').textContent = preview>=18&&preview<42||scene.camTool?'In use':preview>=42?'Ready for next use':'Included tool';
+    $('studs-assembly').textContent = preview >= 42 ? '4 / 4 fitted' : preview > 18 ? 'Fitting…' : 'Cam connector';
+    $('legs-assembly').textContent = preview >= 80 ? '4 / 4 fitted' : preview > 56 ? 'Fitting…' : '';
+    $('top-assembly').textContent = preview >= 100 ? 'Upright' : preview >= 18 ? 'Face down' : preview > 0 ? 'Turning…' : '';
+    $('cams-assembly').textContent = preview < 42 ? '' : preview < 56 ? 'Inserting…' : preview < 80 ? 'Inserted' : `${locked} / 4 tightened`;
+    $('screwdriver-assembly').textContent = preview>=18&&preview<42||scene.camTool?'In use':'Flat-head · included';
     $('inventory-screwdriver').dataset.assembly = preview>=18&&preview<42||scene.camTool?'active':'waiting';
     renderManual();
   }
@@ -95,7 +95,7 @@
       setRotation(camera,false);
     }else if(value>=99.999){camera=90;setRotation(camera,false);}
     scene.setFrame(value / 100, state.camTurns,camera,camTool); renderAssemblyLegend(); updatePlay();
-    $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<56?'Fit the cam locks into the loose legs':value<80?'Lower the legs with their cams onto the bolts':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
+    $('view-caption').textContent=value<1?'Parts':value<18?'Turn the tabletop face down':value<42?'Fit the screws':value<56?'Insert the cam locks':value<80?'Fit the legs':value<86?'Tighten the front cams':value<90?'Rotate to the other side':value<96?'Tighten the remaining cams':value<100?'Turn the table upright':'Assembly complete';
   }
   function setRotation(degrees,draw=true) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
@@ -131,7 +131,7 @@
       $(`${name}-count`).textContent = `${count} of ${expected}`;
       $(`inventory-${name}`).dataset.complete = String(count === expected);
       const group=name==='top'||name==='screwdriver'?$(`label-${name}`):$(`${name}-group`);group.dataset.complete=String(count===expected);
-      if(name!=='top'&&name!=='screwdriver')$(`${name}-legend`).textContent=`${name==='studs'?'Bolts':name==='cams'?'Cams':'Legs'} · ${count} / ${expected} found`;
+      if(name!=='top'&&name!=='screwdriver')$(`${name}-legend`).textContent=`${name==='studs'?'Screws':name==='cams'?'Cam locks':'Legs'} · ${count} / ${expected} found`;
     }
     $('inventory-summary').textContent = `${found} of ${parts.length} pieces found`;
     $('assemble-legs').disabled = false;
@@ -151,7 +151,7 @@
     $('next').textContent = state.step === 3 ? 'Last step' : 'Next step';
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
-    $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Drag the slider to see the controls travel with their pieces.';
+    $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Drag the slider to move through the assembly.';
     scene.setFound({parts:state.parts,all:found===parts.length,tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9,13).every(Boolean),screwdriver:state.parts[13]});
   }
   function go(step) { state.step = step; render(); save(); animateTo(steps[step].view); announce(`Step ${step + 1}: ${steps[step].title}`); }
