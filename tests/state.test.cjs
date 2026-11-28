@@ -275,9 +275,9 @@ test('native paint keeps drawable snapshots stable and bolt labels above their o
 test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
   app.tick(16500);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
-  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'15');
-  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-105)<.01);assert.equal(app.scene.camTurns[2],0);
-  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-165');assert.equal(app.scene.camTurns[3],0);
+  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
+  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
   app.tick(21300);assert.equal(app.scene.camTurns[2],1);
   app.tick(22800);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
   app.tick(24050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
@@ -302,9 +302,16 @@ test('cams enter inner bores without crossing solid leg walls and remain visible
    }
  }
  scene.setAmount(.82);
- for(const [angle,indices]of [[0,[9,10]],[180,[11,12]]]){
+ for(const [angle,indices]of [[5,[9,10]],[185,[11,12]]]){
    scene.setRotation(angle);
-   for(const index of indices){const face=scene.faces.find(f=>f.partIndex===index&&!f.el&&!f.stroke);assert.ok(face,'inside cam faces the camera');const p=face.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/face.points.length),[0,0,0]);const [clientX,clientY]=scene.project(p);assert.equal(scene.pick({clientX,clientY})?.partIndex,index,'inside cam is not hidden behind another leg');}
+   for(const index of indices){
+     const face=scene.faces.find(f=>f.partIndex===index&&f.decal);assert.ok(face,'inside cam faces the camera');
+     const center=face.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/face.points.length),[0,0,0]);
+     for(const radius of [0,.5,.95])for(const point of face.points){
+       const [clientX,clientY]=scene.project(point.map((v,i)=>center[i]+(v-center[i])*radius));
+       assert.equal(scene.pick({clientX,clientY})?.partIndex,index,'both cam faces stay exposed across their full width');
+     }
+   }
  }
 });
 
@@ -327,7 +334,7 @@ test('all four underside sockets and all four loose cam bores are visible',()=>{
 
 
 test('visible cam face persists while its barrel slides into the inner bore',()=>{
- const app=boot(),scene=app.scene;scene.setRotation(15);const lengths=[];
+ const app=boot(),scene=app.scene;scene.setRotation(5);const lengths=[];
  for(let step=850;step<=1000;step+=5){
    const progress=step/1000;scene.setAmount(.70+.064*progress);
    const cap=scene.faces.find(f=>f.partIndex===9&&f.color==='metal-light'&&f.decal);assert.ok(cap,'outer slotted face stays present');
