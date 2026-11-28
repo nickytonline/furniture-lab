@@ -401,18 +401,30 @@ test('rotation suppresses selection only during manipulation and leaves label te
   canvas.dispatch('pointermove',{pointerId:2,clientX:160,clientY:100});assert.equal(app.elements['rotation-range'].value,angle,'dragging label text does not rotate the table');
 });
 
-test('camera fits the current arrangement proportionally and keeps spare space below the pieces',()=>{
+test('camera fits its workspace proportionally and keeps spare space below the frame',()=>{
   const app=boot(),scene=app.scene,scale=scene.scale,elevation=scene.elevation;
   assert.equal(scene.zoom,1,'default view fits every piece');
   app.click('zoom-view');assert.equal(scene.zoom,1.5);assert.ok(Math.abs(scene.scale-scale*1.5)<1e-10);
   app.click('zoom-view');assert.equal(scene.scale,scale);
   for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.8,.42,0])for(const angle of [0,30,90,135,180,270]){
     scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.elevation,elevation);
-    const points=[...scene.faces.filter(f=>!f.el).flatMap(f=>f.points),...scene.framingPoints].map(p=>scene.project(p));
+    const [left,upper,right,lower]=scene.frameBounds;
+    const points=[[scene.ox+left*scene.scale,scene.oy+upper*scene.scale],[scene.ox+right*scene.scale,scene.oy+lower*scene.scale]];
     const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
     assert.ok(top<=scene.height-bottom+1e-8,'extra space is below the parts');
     const width=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
     assert.ok(Math.abs(width-(scene.width-56))<1e-8||Math.abs(bottom-top-(scene.height-56))<1e-8,'arrangement fills an available dimension');
+  }
+});
+
+test('assembly framing stays fixed while screws, cams, and legs move',()=>{
+  const {scene}=boot({width:1100,height:700});
+  for(const angle of [0,45,90,185]){
+    scene.setRotation(angle);scene.setAmount(.18);const frame=[scene.scale,scene.ox,scene.oy];
+    for(const amount of [.19,.2,.23,.24,.27,.3,.35,.4,.42,.45,.52,.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]){
+      scene.setAmount(amount);
+      assert.ok([scene.scale,scene.ox,scene.oy].every((v,i)=>Math.abs(v-frame[i])<1e-8),`piece movement must not pan or zoom the camera at ${amount}, ${angle}°`);
+    }
   }
 });
 
@@ -719,7 +731,7 @@ test('finished tabletop control reads left to right from either tour viewpoint',
  for(const angle of [0,90,180]){scene.setRotation(angle);const label=scene.faces.find(f=>f.el?.id==='label-top');assert.ok(scene.project(label.p)[0]>scene.project(label.o)[0]);}
 });
 
-test('Leg 1 fits the top back corner first and Leg 2 takes the former first corner',()=>{
+test('legs fit the far corner first in each pair, with L1/L2 and L3/L4 destinations swapped',()=>{
   const {scene}=boot();
   const center=points=>[0,1,2].map(axis=>(Math.min(...points.map(p=>p[axis]))+Math.max(...points.map(p=>p[axis])))/2);
   const legCenter=index=>center(scene.faces.filter(f=>f.partIndex===5+index&&!f.el&&!f.stroke&&!f.decal).flatMap(f=>f.points));
@@ -737,7 +749,11 @@ test('Leg 1 fits the top back corner first and Leg 2 takes the former first corn
   for(const i of [1,2,3])sameXY(legCenter(i),loose[i]);
   scene.amount=.68;scene.build();sameXY(legCenter(0),back);sameXY(legCenter(1),formerFirst);
   for(const i of [2,3])sameXY(legCenter(i),loose[i]);
+  const third=holes.toSorted((a,b)=>scene.raw(a)[0]-scene.raw(b)[0])[0];
+  const fourth=holes.toSorted((a,b)=>scene.raw(b)[1]-scene.raw(a)[1])[0];
+  scene.amount=.74;scene.build();sameXY(legCenter(2),third);sameXY(legCenter(3),loose[3]);
   scene.amount=.8;scene.build();
+  sameXY(legCenter(3),fourth);
   for(const i of [0,1,2,3]){
     const leg=legCenter(i),cam=center(scene.faces.find(f=>f.partIndex===9+i&&f.decal).points);
     assert.ok(holes.some(hole=>Math.hypot(leg[0]-hole[0],leg[1]-hole[1])<1e-7),'each leg meets a tabletop hole');
@@ -795,6 +811,14 @@ test('complete cam bodies and moving legs stay clear of other legs throughout as
       const f=scene.faces.filter(f=>f.partIndex===index&&!f.el&&!f.stroke&&!f.decal);
       return {center:center(f[0]).map((v,i)=>(v+center(f[1])[i])/2),axes:[norm(f[4].normal),norm(f[2].normal).map(v=>-v),norm(f[0].normal)]};
     });
+    assert.ok(legs.every(leg=>leg.center[2]<=300+1e-8),'legs take a low clearance route instead of a high fly-over');
+    const tableFaces=scene.faces.filter(f=>f.kind==='tabletop'&&!f.el&&!f.stroke&&!f.decal);
+    const table={center:center(tableFaces[0]).map((v,i)=>(v+center(tableFaces[1])[i])/2),axes:[norm(tableFaces[4].normal),norm(tableFaces[2].normal),norm(tableFaces[0].normal)],half:[230,170,10]};
+    for(const leg of legs){
+      const delta=leg.center.map((v,i)=>v-table.center[i]),axes=[...leg.axes,...table.axes,...leg.axes.flatMap(x=>table.axes.map(y=>cross(x,y)))];
+      assert.ok(axes.some(axis=>Math.hypot(...axis)>1e-8&&Math.abs(dot(delta,axis))>=leg.axes.reduce((sum,v,k)=>sum+half[k]*Math.abs(dot(v,axis)),0)+table.axes.reduce((sum,v,k)=>sum+table.half[k]*Math.abs(dot(v,axis)),0)-1e-8),`legs clear the tabletop at ${step}%/10`);
+      assert.ok(leg.center[2]-leg.axes.reduce((sum,v,k)=>sum+half[k]*Math.abs(v[2]),0)>=-1e-8,'legs stay above the floor');
+    }
     for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){
       const a=legs[i],b=legs[j],delta=a.center.map((v,k)=>v-b.center[k]);
       const axes=[...a.axes,...b.axes,...a.axes.flatMap(x=>b.axes.map(y=>cross(x,y)))];

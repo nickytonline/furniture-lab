@@ -2,17 +2,19 @@
 (() => {
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth = n => { const t=clamp(n); return t*t*(3-2*t); };
+  const motionEase = n => { const t=clamp(n); return t*t*t*(t*(t*6-15)+10); };
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
   // Start at the top/back corner in the assembly view, then fit the near leg
   // of that pair. Keep each leg, screw, and cam assigned to the same joint.
-  const corners = [[170, -120], [-170, -120], [-170, 120], [170, 120]];
+  const corners = [[170, -120], [-170, -120], [170, 120], [-170, 120]];
   const boltLength=62, boltInsertion=11, threadPitch=5;
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   const assemblyOrigin = floorPoint(-230, -200, 0);
   const toolRestCenter = floorPoint(-120, 640, 11);
+  let framingEnvelope=null;
   function transform(center, yaw = 0, pitch = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     return p => {
@@ -210,7 +212,7 @@
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
     build() {
-      this.faces=[]; this.shadows=[];this.framingPoints=[];this.camInsertion=[];this.camFacing=[];
+      this.faces=[]; this.shadows=[];this.camInsertion=[];this.camFacing=[];
       const a=this.amount, flip=smooth(a/.18), finish=smooth((a-.96)/.04);
       this.elevation=.52;
       this.verticalScale=Math.sqrt(2*(.86**2-this.elevation**2));
@@ -247,13 +249,13 @@
         // Each next slot matches the driver's previous ending angle, so the
         // driver can travel between screws without spinning in the air.
         const screwAngle=(i+screw)*Math.PI*2*(boltInsertion-1)/threadPitch;
-        const legT=clamp((a-.56-i*.06)/.06),lift=smooth(legT/.2),turnLeg=smooth((legT-.2)/.2);
-        const travel=smooth((legT-.4)/.25),lower=smooth((legT-.65)/.25),seat=smooth((legT-.9)/.1);
+        const legT=clamp((a-.56-i*.06)/.06),lift=motionEase(legT/.28),turnLeg=motionEase((legT-.16)/.30);
+        const travel=motionEase((legT-.38)/.38),lower=motionEase((legT-.70)/.22),seat=motionEase((legT-.92)/.08);
         const cams=clamp((a-.42-i*.012)/.104);
-        // Carry one rigid leg at a time above the other parts, then lower it
-        // vertically onto its own bolt. Its seated cam travels with it.
+        // Far corners go first, leaving a clear approach for each near leg.
+        // Blend lifting/turning and travel/lowering without a high fly-over.
         const legCenter=mix(floorPoint(380,-340+i*260,legSide),add(assemblyOrigin,[-cx,cz,legHalf+100]),travel);
-        legCenter[2]=legSide+(700-legSide)*lift-400*lower-80*seat;
+        legCenter[2]=legSide+(300-legSide)*lift-60*lower-20*seat;
         const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-turnLeg),Math.PI/2+Math.PI/2*turnLeg));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,legSide*2,legSide*2,legHalf*2);
         // The axial bore receives the bolt; the transverse bore receives the cam.
@@ -368,21 +370,36 @@
         this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.78,[0,side*11.2,103]);
         if(this.faces.at(-1)?.el===this.labels[13])this.faces.at(-1).opacity=opacity;
       }
-      // Ease the framing between the resting and upright tool poses. These
-      // points only reserve camera space; they never draw or receive clicks.
-      // This is deterministic for scrubbing, reverse playback, and resizing.
-      if(a>.14&&a<.24){
-        const beforeDrive=a<.18,key=beforeDrive?'upright':'resting';
-        this.toolFramingPoses??={};
-        if(!this.toolFramingPoses[key]){
-          const [x,y]=corners[0],start=this.faces.length;
-          const pose=beforeDrive?transform(add(assemblyOrigin,[-x,y,151])):transform(toolRestCenter,-Math.PI/5,Math.PI/2);
-          this.screwdriver(pose);
-          this.toolFramingPoses[key]=[...new Map(this.faces.splice(start).flatMap(face=>face.points).map(p=>[p.join(','),p])).values()];
-        }
-        const weight=beforeDrive?smooth((a-.14)/.04):1-smooth((a-.18)/.06);
-        this.framingPoints=this.toolFramingPoses[key].map(p=>mix(topCenter,p,weight));
+    }
+    getFramingEnvelope() {
+      if(framingEnvelope)return framingEnvelope;
+      // Sample the same rigid transforms with cheap bounding solids once.
+      // No DOM, drawable snapshots, picking, or paint callbacks are involved.
+      const probe=Object.assign(Object.create(TableScene.prototype),{labels:[],camButtons:[],showLabels:false,camTurns:[0,0,0,0],camTool:null,yaw:0});
+      probe.control=()=>{};
+      probe.cube=(t,w,d,h)=>probe.face([-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>t([x*w/2,y*d/2,z*h/2])))),'wood',false);
+      probe.cylinder=(t,r,h)=>probe.cube(t,2*r,2*r,h);
+      probe.camBarrel=(t,bottom,top)=>{if(top>bottom)probe.cylinder(p=>t(add(p,[0,0,(bottom+top)/2])),18,top-bottom);};
+      probe.disk=(t,r,color)=>probe.face([[-r,-r,0],[r,-r,0],[r,r,0],[-r,r,0]].map(t),color,false);
+      const cloud=[];let inventory,complete;
+      for(let step=0;step<=200;step++){
+        probe.amount=step/200;probe.build();
+        const points=probe.faces.filter(f=>!f.stroke).flatMap(f=>f.points);
+        cloud.push(...points);if(step===0)inventory=points;if(step===200)complete=points;
       }
+      // Keep the support points for a full orbit, rather than reprojecting
+      // thousands of sampled vertices on every animation frame.
+      const support=new Map();
+      for(let degrees=0;degrees<360;degrees+=10){
+        const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),limits=[Infinity,Infinity,-Infinity,-Infinity],extreme=[];
+        for(const p of cloud){
+          const x=p[0]*c-p[1]*s,y=p[0]*s+p[1]*c,sx=(x-y)*.86,sy=(x+y)*probe.elevation-p[2]*probe.verticalScale;
+          if(sx<limits[0]){limits[0]=sx;extreme[0]=p;}if(sy<limits[1]){limits[1]=sy;extreme[1]=p;}
+          if(sx>limits[2]){limits[2]=sx;extreme[2]=p;}if(sy>limits[3]){limits[3]=sy;extreme[3]=p;}
+        }
+        for(const p of extreme)support.set(p.join(','),p);
+      }
+      return framingEnvelope={inventory,complete,work:[...support.values()]};
     }
     drawGroupLegends() {
       if(this.amount!==0)return;
@@ -474,11 +491,19 @@
       if(!this.width || !this.height) return;
       if(!this.faces)this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      // Fit the visible arrangement proportionally and favor the top of the panel.
-      // This also keeps the active screwdriver inside smaller laptop canvases.
-      const bounds=[...this.faces.filter(f=>!f.el).flatMap(f=>f.points),...this.framingPoints].map(p=>this.raw(p));
-      const left=Math.min(...bounds.map(p=>p[0])),right=Math.max(...bounds.map(p=>p[0]));
-      const top=Math.min(...bounds.map(p=>p[1])),bottom=Math.max(...bounds.map(p=>p[1]));
+      const boundsOf=points=>{
+        const projected=points.map(p=>this.raw(p));
+        return [Math.min(...projected.map(p=>p[0])),Math.min(...projected.map(p=>p[1])),Math.max(...projected.map(p=>p[0])),Math.max(...projected.map(p=>p[1]))];
+      };
+      const envelope=this.getFramingEnvelope(),work=boundsOf(envelope.work).map((v,i)=>v+(i<2?-20:20));
+      // Settle into one workspace frame during the initial flip; hold it for
+      // every screw, cam, and leg. Only the final presentation reframes again.
+      let frame=this.amount<.18?mix(boundsOf(envelope.inventory),work,smooth(this.amount/.18)):work;
+      if(this.amount>.96)frame=mix(work,boundsOf(envelope.complete),smooth((this.amount-.96)/.04));
+      const visibleBounds=boundsOf(this.faces.filter(f=>!f.el).flatMap(f=>f.points));
+      frame=frame.map((v,i)=>i<2?Math.min(v,visibleBounds[i]):Math.max(v,visibleBounds[i]));
+      this.frameBounds=frame;
+      const [left,top,right,bottom]=frame;
       const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
       this.scale=this.zoom*Math.min(availableWidth/Math.max(1,right-left),availableHeight/Math.max(1,bottom-top));
       this.ox=padding+(availableWidth-(right-left)*this.scale)/2-left*this.scale;
