@@ -607,6 +607,33 @@ test('clicking a wood surface toggles its real checkbox exactly once',()=>{
   canvas.dispatch('click',{...location,target:app.elements['part-leg-1']});assert.equal(app.elements['part-leg-1'].checked,true,'native checkbox click is not toggled again');
 });
 
+test('hovering screw captions highlights their associated pieces in native and fallback views',()=>{
+  for(const native of [true,false]){
+    const app=boot({native}),scene=app.scene,drawn=[];
+    const draw=scene.drawPartOutline.bind(scene);
+    scene.drawPartOutline=(part,color,...args)=>{drawn.push([part,color]);draw(part,color,...args);};
+    for(let index=1;index<=4;index++){
+      const label=app.elements[`label-stud-${index}`],face=scene.faces.find(f=>f.el===label);
+      const center=face.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/face.points.length),[0,0,0]);
+      const [clientX,clientY]=scene.project(center),location={clientX,clientY,target:label};
+      assert.ok(clientY>Math.max(...scene.faces.filter(f=>f.partIndex===index&&!f.el).flatMap(f=>f.points.map(p=>scene.project(p)[1]))),'caption hover target is outside the screw body');
+      assert.equal(scene.pick(location)?.partIndex,index,'caption resolves to its associated checkbox');
+      const surface=native?app.elements.assembly:label;
+      drawn.length=0;surface.dispatch('pointermove',location);app.tick(index*16);
+      assert.equal(scene.hoveredPart,index);assert.deepEqual(drawn.filter(([,color])=>color==='accent'),[[index,'accent']]);
+      assert.equal(app.elements[`part-stud-${index}`].checked,false,'hover never changes checked state');
+      surface.dispatch('pointerleave');app.tick(index*16+1);assert.equal(scene.hoveredPart,null);
+    }
+    const caption=scene.faces.find(f=>f.el===app.elements['label-stud-4']);
+    const center=caption.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/caption.points.length),[0,0,0]);
+    const [clientX,clientY]=scene.project(center);
+    app.check('magnify-view');app.elements.assembly.dispatch('pointermove',{clientX,clientY});app.tick(100);
+    assert.equal(scene.magnifier.part,4,'magnifier recognizes hover on the associated caption');
+    drawn.length=0;app.check('show-labels',false);assert.ok(!drawn.some(([,color])=>color==='accent'),'hidden captions cannot retain hover');
+    assert.ok(partIds.every(id=>!app.elements[id].checked));assert.deepEqual(app.paintMutations,[]);
+  }
+});
+
 test('green found outlines follow pieces through assembly and reversal',()=>{
   const app=boot(),scene=app.scene,outlined=[];
   const draw=scene.drawPartOutline.bind(scene);

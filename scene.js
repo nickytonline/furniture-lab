@@ -81,7 +81,9 @@
     pick(event) {
       const rect=this.canvas.getBoundingClientRect(), point=[event.clientX-rect.left,event.clientY-rect.top];
       for(let index=this.faces.length-1;index>=0;index--){
-        const face=this.faces[index];if(face.stroke||face.el||face.partIndex===undefined)continue;
+        // Labels share the checkbox's interaction target, including captions
+        // that sit outside the solid part (such as B1–B4 below the screws).
+        const face=this.faces[index];if(face.stroke||face.partIndex===undefined)continue;
         const polygon=face.points.map(p=>this.project(p));let inside=false;
         for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
           const a=polygon[i],b=polygon[j];
