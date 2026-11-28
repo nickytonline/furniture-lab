@@ -222,13 +222,14 @@
       }
     }
     drawGroupOutlines() {
+      if(this.amount!==0)return;
       const ctx=this.ctx;
       for(const [kind,legend]of Object.entries(this.groupLegends)){
-        const shown=this.amount<.16&&this.found?.[kind];if(!shown)continue;
-        const points=this.faces.filter(f=>f.kind===kind&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
+        const shown=this.found?.all?kind==='all':kind!=='all'&&this.found?.[kind];if(!shown)continue;
+        const points=this.faces.filter(f=>(kind==='all'||f.kind===kind)&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
         if(!points.length)continue;
         const left=Math.min(...points.map(p=>p[0]))-10,right=Math.max(...points.map(p=>p[0]))+10,top=Math.min(...points.map(p=>p[1]))-12,bottom=Math.max(...points.map(p=>p[1]))+10;
-        ctx.save();ctx.globalAlpha=1-smooth((this.amount-.04)/.12);
+        ctx.save();ctx.globalAlpha=1;
         ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.5;ctx.shadowColor=this.colors.success;ctx.shadowBlur=7;
         ctx.beginPath();ctx.roundRect(left,top,right-left,bottom-top,10);ctx.stroke();ctx.shadowBlur=0;
         const x=(left+right)/2-65,y=top-12;

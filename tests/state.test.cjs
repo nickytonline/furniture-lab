@@ -239,6 +239,25 @@ test('focus follows the physical piece and completed groups draw their legend',(
   assert.ok(app.painted.some(p=>p.id==='legs-legend'));assert.equal(app.elements['legs-legend'].textContent,'Legs · 4 / 4 found');
   assert.ok(!app.painted.some(p=>p.id==='studs-legend'));assert.equal(app.scene.found.leg,true);
   app.painted.length=0;app.check('part-leg-2',false);assert.ok(!app.painted.some(p=>p.id==='legs-legend'));
+  app.inventory();app.painted.length=0;
+  const outlines=[];app.scene.ctx.roundRect=(...bounds)=>outlines.push(bounds);
+  app.scene.drawGroupOutlines();
+  assert.deepEqual(app.painted.map(p=>p.id),['all-parts-legend'],'complete inventory has just one legend');
+  assert.equal(outlines.length,1,'complete inventory has just one outline');
+  const [left,top,width,height]=outlines[0];
+  for(const face of app.scene.faces)for(const point of face.points){
+    const [x,y]=app.scene.project(point);
+    assert.ok(x>left&&x<left+width&&y>top&&y<top+height,'shared outline surrounds every piece');
+  }
+  for(const amount of [.001,.1,.5,1,.5,.1,.001]){
+    app.painted.length=0;outlines.length=0;app.scene.setAmount(amount);
+    assert.ok(!app.painted.some(p=>p.id.endsWith('-legend')),'no legends during assembly or explosion');
+    assert.equal(outlines.length,0);
+  }
+  app.painted.length=0;app.scene.setAmount(0);
+  assert.ok(app.painted.some(p=>p.id==='all-parts-legend'),'shared legend returns when fully laid out');
+  app.painted.length=0;app.check('part-leg-2',false);
+  assert.deepEqual(app.painted.filter(p=>p.id.endsWith('-legend')).map(p=>p.id),['studs-legend','cams-legend'],'unchecking a piece restores only completed group legends');
 });
 
 
