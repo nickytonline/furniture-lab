@@ -6,7 +6,7 @@
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
   const corners = [[-170, -120], [170, -120], [-170, 120], [170, 120]];
-  const boltLength=62, boltInsertion=11, threadPitch=6;
+  const boltLength=62, boltInsertion=11, threadPitch=5;
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   const assemblyOrigin = floorPoint(-230, -200, 0);
@@ -31,7 +31,7 @@
       this.native = typeof this.ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
       canvas.dataset.native=String(this.native);
       const style = getComputedStyle(document.documentElement);
-      this.colors = Object.fromEntries(['ink','rule','wood','wood-side','wood-dark','grain','metal','metal-light','metal-dark','hole','accent','shadow','success','focus','white'].map(k => [k, style.getPropertyValue(`--color-${k}`).trim()]));
+      this.colors = Object.fromEntries(['ink','rule','wood','wood-side','wood-dark','grain','metal','metal-light','metal-dark','hole','accent','shadow','success','found-outline','focus','white'].map(k => [k, style.getPropertyValue(`--color-${k}`).trim()]));
       if (this.native && labels.length) canvas.addEventListener('paint', () => this.draw());
       else if (labels.length) {
         document.getElementById('support-note').hidden = false;
@@ -147,7 +147,7 @@
       const normal=n=>t(n).map((v,i)=>v-zero[i]);
       for(let i=0;i<32;i++) this.face([bottom[i],bottom[(i+1)%32],top[(i+1)%32],top[i]], i<8?'metal-light':i<20?'metal':'metal-dark',false,normal([Math.cos((i+.5)*Math.PI/16),Math.sin((i+.5)*Math.PI/16),0]));
       this.face(top,'metal-light',true,normal([0,0,1])); this.face(bottom,'metal-dark',true,normal([0,0,-1]));
-      if(threaded) for(let h=-length/2+3;h<length/2-3;h+=6) {
+      if(threaded) for(let h=-length/2+3;h<length/2-3;h+=threadPitch) {
         const points=ring(h);for(let j=0;j<32;j++)this.faces.push({points:[points[j],points[(j+1)%32]],color:'metal-dark',stroke:true,weight:.7,normal:normal([Math.cos((j+.5)*Math.PI/16),Math.sin((j+.5)*Math.PI/16),0]),kind:this.partKind,partIndex:this.partIndex});
       }
       if(slot!==null) {
@@ -350,31 +350,44 @@
         this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.94,[0,side*11.2,103]);
       }
     }
-    drawGroupOutlines() {
+    drawGroupLegends() {
       if(this.amount!==0)return;
       const ctx=this.ctx;
       for(const [kind,legend]of Object.entries(this.groupLegends)){
         const shown=this.found?.all?kind==='all':kind!=='all'&&this.found?.[kind];if(!shown)continue;
         const points=this.faces.filter(f=>(kind==='all'||f.kind===kind)&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p)));
         if(!points.length)continue;
-        const left=Math.min(...points.map(p=>p[0]))-10,right=Math.max(...points.map(p=>p[0]))+10,top=Math.min(...points.map(p=>p[1]))-12,bottom=Math.max(...points.map(p=>p[1]))+10;
+        const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0])),top=Math.min(...points.map(p=>p[1]))-12;
         ctx.save();ctx.globalAlpha=1;
-        ctx.strokeStyle=this.colors.success;ctx.lineWidth=1.5;ctx.shadowColor=this.colors.success;ctx.shadowBlur=7;
-        ctx.beginPath();ctx.roundRect(left,top,right-left,bottom-top,10);ctx.stroke();ctx.shadowBlur=0;
         const x=(left+right)/2-65,y=top-12;
         if(this.native){ctx.translate(x,y);ctx.drawElementImage(legend,0,0,130,24);}
         ctx.restore();
       }
     }
     drawPartOutline(part,color,width=2) {
-      const points=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+      const view=[this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns].join(',');
+      if(this.outlineView!==view){this.outlineView=view;this.outlineCache=new Map();}
+      const key=`${part}:${color}:${width}`,cached=this.outlineCache.get(key);
+      if(cached){this.ctx.drawImage(cached.image,...cached.bounds);return;}
+      const polygons=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).map(f=>f.points.map(p=>this.project(p)));
+      const points=polygons.flat();
       if(points.length<3)return;
-      const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
-      const half=items=>{const hull=[];for(const p of items){while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),p)<=0)hull.pop();hull.push(p);}return hull;};
-      const lower=half(points),upper=half([...points].reverse());lower.pop();upper.pop();const hull=[...lower,...upper],ctx=this.ctx;
-      ctx.save();ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
-      ctx.strokeStyle=this.colors.white;ctx.lineWidth=width+2;ctx.stroke();
-      ctx.strokeStyle=this.colors[color];ctx.lineWidth=width;ctx.stroke();ctx.restore();
+      const padding=width+2,left=Math.floor(Math.min(...points.map(p=>p[0]))-padding),top=Math.floor(Math.min(...points.map(p=>p[1]))-padding);
+      const w=Math.ceil((Math.max(...points.map(p=>p[0]))+padding-left)*this.dpr),h=Math.ceil((Math.max(...points.map(p=>p[1]))+padding-top)*this.dpr);
+      this.outlineMask??=document.createElement('canvas');this.outlineRing=document.createElement('canvas');
+      for(const canvas of [this.outlineMask,this.outlineRing]){canvas.width=w;canvas.height=h;}
+      const mask=this.outlineMask.getContext('2d'),ring=this.outlineRing.getContext('2d');
+      mask.setTransform(this.dpr,0,0,this.dpr,-left*this.dpr,-top*this.dpr);mask.fillStyle='#fff';
+      for(const polygon of polygons){mask.beginPath();polygon.forEach((p,i)=>i?mask.lineTo(...p):mask.moveTo(...p));mask.closePath();mask.fill();}
+      // Expand the exact silhouette, then remove its interior. This follows
+      // narrow shafts, wide heads, and concave openings without bridging gaps.
+      const radius=width*this.dpr;
+      for(let i=0;i<16;i++){const angle=i*Math.PI/8;ring.drawImage(this.outlineMask,Math.cos(angle)*radius,Math.sin(angle)*radius);}
+      ring.globalCompositeOperation='destination-out';ring.drawImage(this.outlineMask,0,0);
+      ring.globalCompositeOperation='source-in';ring.fillStyle=color==='success'?this.colors['found-outline']:this.colors[color];ring.fillRect(0,0,w,h);
+      const bounds=[left,top,w/this.dpr,h/this.dpr];
+      this.outlineCache.set(key,{image:this.outlineRing,bounds});
+      this.ctx.drawImage(this.outlineRing,...bounds);
     }
     drawPieceFocus() {
       if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
@@ -400,7 +413,7 @@
       this.lensState.amount=matchMedia('(prefers-reduced-motion: reduce)').matches?(active?1:0):clamp(this.lensState.amount+(active?1:-1)*elapsed/120);
       if(!this.lensState.amount){this.lensState=null;return;}
       const opacity=smooth(this.lensState.amount),source=this.lensState.center;
-      const radius=Math.min(78,this.width/5,this.height/3),diameter=radius*2;
+      const radius=Math.min(117,this.width*.3,this.height/2),diameter=radius*2;
       if(radius<24)return;
       const zoom=1+2*opacity;
       const center=source;
@@ -475,7 +488,7 @@
         if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
       }
       ctx.globalAlpha=1;
-      this.drawGroupOutlines();this.drawPieceFocus();this.drawMagnifier();
+      this.drawGroupLegends();this.drawPieceFocus();this.drawMagnifier();
     }
   }
   window.TableScene=TableScene;

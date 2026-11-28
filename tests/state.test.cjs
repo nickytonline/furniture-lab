@@ -39,8 +39,13 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   elements.assembly.getContext = () => ctx;
   if (native) elements.assembly.requestPaint = () => {painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
   let stored = saved;
+  function bitmapCanvas() {
+    let width=0,height=0,current=[];const paths=[];
+    const context=new Proxy({beginPath(){current=[];},moveTo(x,y){current.push([x,y]);},lineTo(x,y){current.push([x,y]);},fill(){paths.push(current.map(p=>[...p]));},clearRect(){paths.length=0;}},{get:(target,key)=>target[key]??(()=>{})});
+    return {get width(){return width;},set width(value){width=value;paths.length=0;},get height(){return height;},set height(value){height=value;paths.length=0;},paths,getContext:()=>context};
+  }
   const context = { console, structuredClone, performance:{now:()=>now}, window: null,
-    document: { getElementById: id => elements[id], createElement: () => ({width:0,height:0,getContext:()=>({clearRect(){},drawImage(){}})}), querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
+    document: { getElementById: id => elements[id], createElement: bitmapCanvas, querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
     getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
     ResizeObserver: class { observe() {} }, devicePixelRatio: 2,
     localStorage: { getItem() { if (blockedStorage) throw Error('blocked'); return stored; }, setItem(key, value) { if (blockedStorage) throw Error('blocked'); stored = value; } },
@@ -349,6 +354,26 @@ test('green found outlines appear only during inventory finding',()=>{
   outlined.length=0;scene.setAmount(0);assert.ok(outlined.includes(6),'inventory outline returns with the loose pieces');
 });
 
+test('found outlines preserve the screwdriver silhouette and reuse its bitmap while hovering',()=>{
+  const {scene}=boot({width:1200,height:900});
+  scene.drawPartOutline(13,'success',2.5);
+  const polygons=scene.faces.filter(f=>f.partIndex===13&&!f.el&&!f.stroke).map(f=>f.points.map(p=>scene.project(p)));
+  assert.equal(JSON.stringify(scene.outlineMask.paths),JSON.stringify(polygons),'mask paints the actual solid faces');
+  const points=polygons.flat().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const half=items=>{const out=[];for(const p of items){while(out.length>=2&&cross(out.at(-2),out.at(-1),p)<=0)out.pop();out.push(p);}out.pop();return out;};
+  const hull=[...half(points),...half([...points].reverse())];
+  const inside=(p,poly)=>{let result=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;}return result;};
+  let gap=null;
+  for(let x=Math.min(...points.map(p=>p[0]));x<=Math.max(...points.map(p=>p[0]))&&!gap;x++)for(let y=Math.min(...points.map(p=>p[1]));y<=Math.max(...points.map(p=>p[1]));y++){
+    if(inside([x,y],hull)&&!polygons.some(poly=>inside([x,y],poly))){gap=[x,y];break;}
+  }
+  assert.ok(gap,'narrow shaft leaves empty space inside the former convex outline');
+  assert.ok(!scene.outlineMask.paths.some(poly=>inside(gap,poly)),'outline silhouette does not bridge that empty space');
+  const image=scene.outlineCache.get('13:success:2.5').image;
+  scene.drawPartOutline(13,'success',2.5);assert.equal(scene.outlineCache.get('13:success:2.5').image,image,'hover paints reuse the silhouette bitmap');
+});
+
 test('focus follows the physical piece and completed groups draw their legend',()=>{
   const app=boot();app.elements['label-leg-3'].dispatch('focusin');assert.equal(app.scene.focusedPart,7);
   app.elements['label-leg-3'].dispatch('focusout');assert.equal(app.scene.focusedPart,null);
@@ -358,14 +383,9 @@ test('focus follows the physical piece and completed groups draw their legend',(
   app.painted.length=0;app.check('part-leg-2',false);assert.ok(!app.painted.some(p=>p.id==='legs-legend'));
   app.inventory();app.painted.length=0;
   const outlines=[];app.scene.ctx.roundRect=(...bounds)=>outlines.push(bounds);
-  app.scene.drawGroupOutlines();
+  app.scene.drawGroupLegends();
   assert.deepEqual(app.painted.map(p=>p.id),['all-parts-legend'],'complete inventory has just one legend');
-  assert.equal(outlines.length,1,'complete inventory has just one outline');
-  const [left,top,width,height]=outlines[0];
-  for(const face of app.scene.faces)for(const point of face.points){
-    const [x,y]=app.scene.project(point);
-    assert.ok(x>left&&x<left+width&&y>top&&y<top+height,'shared outline surrounds every piece');
-  }
+  assert.equal(outlines.length,0,'group legends do not add a loose rectangular outline');
   for(const amount of [.001,.1,.5,1,.5,.1,.001]){
     app.painted.length=0;outlines.length=0;app.scene.setAmount(amount);
     assert.ok(!app.painted.some(p=>p.id.endsWith('-legend')),'no legends during assembly or explosion');
@@ -420,7 +440,10 @@ test('screws enter their holes before turning and one screwdriver stays engaged 
       const head=center(slot.points),direction=slot.points[0].map((v,j)=>v-slot.points[1][j]);
       const angle=Math.atan2(direction[1],direction[0]),tipHeight=head[2]-.15-62;
       const changed=previous.has(i)&&Math.abs(angle-previous.get(i))>1e-8;
-      if(step===420)assert.ok(Math.abs(tipHeight-9)<1e-8,'finished screw is seated 11 mm into the 20 mm tabletop');
+      if(step===420){
+        assert.ok(Math.abs(tipHeight-9)<1e-8,'finished screw is seated 11 mm into the 20 mm tabletop');
+        assert.ok(Math.abs(direction[1])<1e-8&&Math.abs(direction[2])<1e-8,'all finished screw slots align with the tabletop long edge');
+      }
       if(changed){
         turning++;driven.add(i);
         assert.ok(seated.has(i),'tip is already inside its hole before the first turn');
@@ -492,6 +515,7 @@ test('optional magnifier follows the whole canvas smoothly and preserves native 
   for(const [label,part] of [['label-stud-1',1],['label-cam-1',9],['label-screwdriver',13]]){
     app.painted.length=0;app.elements[label].dispatch('focusin');
     assert.equal(scene.magnifier.part,part);assert.ok(scene.magnifier.zoom>1);
+    assert.equal(scene.magnifier.radius,1.5*Math.min(78,scene.width/5,scene.height/3),'lens diameter is 1.5 times its previous size');
     assert.equal(app.painted.filter(p=>p.id===label).length,1,'lens copies pixels without moving the real control hit region');
     const {center}=scene.magnifier;
     const points=scene.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>scene.project(p)));
@@ -621,9 +645,9 @@ test('complete cam bodies and moving legs stay clear of other legs throughout as
 
 
 test('piece focus uses focus-visible so pointer selection does not leave a keyboard ring',()=>{
- const app=boot();const input=app.elements['part-leg-1'];let outlines=0;const ctx=app.scene.ctx,previous=ctx.stroke;ctx.stroke=()=>{outlines++;};
+ const app=boot();const input=app.elements['part-leg-1'];let outlines=0;const ctx=app.scene.ctx,previous=ctx.drawImage;ctx.drawImage=()=>{outlines++;};
  input.matches=()=>false;app.elements['label-leg-1'].dispatch('focusin',{target:input});outlines=0;app.scene.drawPieceFocus();assert.equal(outlines,0);
- input.matches=()=>true;app.scene.drawPieceFocus();assert.equal(outlines,2,'slim solid outline with a contrasting underlay');ctx.stroke=previous;
+ input.matches=()=>true;app.scene.drawPieceFocus();assert.equal(outlines,1,'keyboard focus follows the physical silhouette');ctx.drawImage=previous;
 });
 
 

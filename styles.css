@@ -192,7 +192,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 /* Native controls keep their semantics; their complete 3D piece shows focus. */
 #assembly[data-native=true] .part-label:focus-within,
 #assembly[data-native=true] :focus-visible { outline: none; }
-.group-legend { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 130px; height: 24px; padding: 3px 8px; background: var(--color-white); color: var(--color-success); border: 1px solid color-mix(in oklch, var(--color-success) 45%, transparent); border-radius: 20px; font: 600 11px/16px var(--font-body); text-align: center; }
+.group-legend { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 130px; height: 24px; padding: 3px 0; background: transparent; color: var(--color-success); border: 0; border-radius: 0; font: 600 11px/16px var(--font-body); text-align: center; }
 .packing-list tr[data-complete=true] { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); animation: group-ready 800ms ease-out; }
 @keyframes group-ready { from { box-shadow: inset 0 0 0 2px var(--color-success), 0 0 16px color-mix(in oklch, var(--color-success) 25%, transparent); } to { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); } }
 

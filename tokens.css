@@ -5,7 +5,7 @@
   --color-accent-ink: oklch(99% 0 0); --color-tint: oklch(94% .025 262);
   --color-wood: oklch(85% .065 77); --color-wood-side: oklch(74% .075 74);
   --color-wood-dark: oklch(65% .07 72); --color-grain: oklch(70% .065 77);
-  --color-metal: oklch(72% .012 245); --color-success: oklch(39% .09 153);
+  --color-metal: oklch(72% .012 245); --color-success: oklch(39% .09 153); --color-found-outline: oklch(55% .17 150);
   --color-metal-light: oklch(88% .012 245); --color-metal-dark: oklch(48% .018 245);
   --color-hole: oklch(32% .035 72);
   --color-shadow: oklch(35% .02 88 / .08); --color-focus: oklch(30% .12 262);
