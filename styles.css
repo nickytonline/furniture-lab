@@ -66,7 +66,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .part-label strong { display: block; font-size: 13px; font-weight: inherit; }
 .part-label small { display: block; color: var(--color-muted); font-size: 11px; }
 .part-label, .part-label * { text-decoration: none; }
-.part-label:has(:focus-visible) { outline: 2px solid var(--color-found-outline); outline-offset: -3px; }
+.part-label:has(:focus-visible) { outline: 3px solid var(--color-focus); outline-offset: -3px; }
 .canvas-group { position: absolute; inset: 0 auto auto 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .tabletop-label { width: 236px; height: 100px; padding: 16px; gap: 16px; }
 .tabletop-label strong { font-size: 27px; }

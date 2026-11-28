@@ -41,10 +41,23 @@
         document.getElementById('support-note').hidden = false;
         for (const child of Array.from(canvas.children)) canvas.parentElement.append(child);
       }
+      const hover=event=>{
+        const face=event.buttons||event.pointerType==='touch'?null:this.pick(event);
+        const control=face?this.partControl(face.partIndex):null;
+        canvas.style.cursor=control&&!control.disabled?'pointer':'default';
+        const part=face?.partIndex??null;
+        const changed=part!==this.hoveredPart,rect=canvas.getBoundingClientRect();
+        this.hoveredPoint=event.buttons||event.pointerType==='touch'?null:[event.clientX-rect.left,event.clientY-rect.top];
+        if(changed)this.magnifierDismissed=false;
+        this.hoveredPart=part;
+        if(changed||this.magnifierEnabled)this.queueHoverDraw();
+      };
+      const leave=()=>{this.hoveredPart=null;this.hoveredPoint=null;this.queueHoverDraw();};
       for (const [index,el] of [...labels,...camButtons].entries()){
         el.addEventListener('change',()=>this.requestDraw());
         el.addEventListener('focusin',event=>{this.focusedElement=event.target;this.focusedPart=index<labels.length?index:9+index-labels.length;this.magnifierDismissed=false;this.requestDraw();});
         el.addEventListener('focusout',()=>{this.focusedElement=null;this.focusedPart=null;this.requestDraw();});
+        if(!this.native){el.addEventListener('pointermove',hover);el.addEventListener('pointerleave',leave);}
       }
       // Canvas surface picking complements the real native checkbox hit regions.
       // Only handle clicks whose target is the canvas, avoiding a second toggle
@@ -53,23 +66,16 @@
       canvas.addEventListener('click',event=>{
         if(event.target!==canvas||!this.pointerStart||Math.hypot(event.clientX-this.pointerStart[0],event.clientY-this.pointerStart[1])>6)return;
         const face=this.pick(event); if(!face)return;
-        const control=face.kind==='cam'&&this.amount>=.8?this.camButtons[face.partIndex-9]:this.labels[face.partIndex]?.querySelector('input');
+        const control=this.partControl(face.partIndex);
         if(control&&!control.disabled){control.focus({preventScroll:true});control.click();}
       });
-      canvas.addEventListener('pointermove',event=>{
-        const face=event.buttons||event.pointerType==='touch'?null:this.pick(event);
-        canvas.style.cursor=face?'pointer':'default';
-        const part=face?.partIndex??null;
-        const changed=part!==this.hoveredPart,rect=canvas.getBoundingClientRect();
-        const point=[event.clientX-rect.left,event.clientY-rect.top];
-        this.hoveredPoint=event.buttons||event.pointerType==='touch'?null:point;
-        if(changed)this.magnifierDismissed=false;
-        this.hoveredPart=part;
-        if(this.magnifierEnabled)this.queueHoverDraw();
-      });
-      canvas.addEventListener('pointerleave',()=>{this.hoveredPart=null;this.hoveredPoint=null;this.queueHoverDraw();});
+      canvas.addEventListener('pointermove',hover);
+      canvas.addEventListener('pointerleave',leave);
       canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){this.magnifierDismissed=true;this.requestDraw();}});
       this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas); this.resize();
+    }
+    partControl(part) {
+      return part>=9&&part<=12&&this.amount>=.8?this.camButtons[part-9]:this.labels[part]?.querySelector('input');
     }
     pick(event) {
       const rect=this.canvas.getBoundingClientRect(), point=[event.clientX-rect.left,event.clientY-rect.top];
@@ -401,23 +407,23 @@
       }
       return framingEnvelope={inventory,complete,work:[...support.values()]};
     }
-    drawPartOutline(part,color,width=2) {
+    drawPartOutline(part,color,width=2,gap=2) {
       const view=[this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns,this.camTool?.index,this.camTool?.progress].join(',');
       if(this.outlineView!==view){this.outlineView=view;this.outlineCache=new Map();}
-      const key=`${part}:${color}:${width}`,cached=this.outlineCache.get(key);
+      const key=`${part}:${color}:${width}:${gap}`,cached=this.outlineCache.get(key);
       if(cached){this.ctx.drawImage(cached.image,...cached.bounds);return;}
       const polygons=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).map(f=>f.points.map(p=>this.project(p)));
       const points=polygons.flat();
       if(points.length<3)return;
-      const gap=2,padding=gap+width+2,left=Math.floor(Math.min(...points.map(p=>p[0]))-padding),top=Math.floor(Math.min(...points.map(p=>p[1]))-padding);
+      const padding=gap+width+2,left=Math.floor(Math.min(...points.map(p=>p[0]))-padding),top=Math.floor(Math.min(...points.map(p=>p[1]))-padding);
       const w=Math.ceil((Math.max(...points.map(p=>p[0]))+padding-left)*this.dpr),h=Math.ceil((Math.max(...points.map(p=>p[1]))+padding-top)*this.dpr);
       this.outlineMask??=document.createElement('canvas');this.outlineRing=document.createElement('canvas');
       for(const canvas of [this.outlineMask,this.outlineRing]){canvas.width=w;canvas.height=h;}
       const mask=this.outlineMask.getContext('2d'),ring=this.outlineRing.getContext('2d');
       mask.setTransform(this.dpr,0,0,this.dpr,-left*this.dpr,-top*this.dpr);mask.fillStyle='#fff';
       for(const polygon of polygons){mask.beginPath();polygon.forEach((p,i)=>i?mask.lineTo(...p):mask.moveTo(...p));mask.closePath();mask.fill();}
-      // Subtract a smaller expansion to leave a 2 CSS-pixel gap around the
-      // exact silhouette, keeping the ring width constant at every zoom/DPR.
+      // Keep checked and interaction rings separate, with a constant gap and
+      // width around the exact silhouette at every zoom/DPR.
       const expand=radius=>{
         ring.drawImage(this.outlineMask,0,0);
         for(let i=0;i<16;i++){const angle=i*Math.PI/8;ring.drawImage(this.outlineMask,Math.cos(angle)*radius*this.dpr,Math.sin(angle)*radius*this.dpr);}
@@ -430,8 +436,18 @@
       this.ctx.drawImage(this.outlineRing,...bounds);
     }
     drawPieceFocus() {
-      if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
-      this.drawPartOutline(this.focusedPart,'found-outline');
+      if(this.focusedPart===null||this.focusedElement?.disabled||this.focusedElement?.matches?.(':focus-visible')===false)return;
+      this.drawPartOutline(this.focusedPart,'focus',3,6);
+    }
+    drawPieceHover() {
+      if(!this.hoveredPoint)return;
+      // Re-pick under a stationary pointer while parts move or the view rotates.
+      const rect=this.canvas.getBoundingClientRect();
+      this.hoveredPart=this.pick({clientX:this.hoveredPoint[0]+rect.left,clientY:this.hoveredPoint[1]+rect.top})?.partIndex??null;
+      const control=this.partControl(this.hoveredPart);
+      if(!control||control.disabled)return;
+      if(this.hoveredPart===this.focusedPart&&this.focusedElement?.matches?.(':focus-visible')!==false)return;
+      this.drawPartOutline(this.hoveredPart,'accent',1.5,6);
     }
     drawMagnifier() {
       this.magnifier=null;
@@ -536,7 +552,7 @@
         if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
       }
       ctx.globalAlpha=1;
-      this.drawPieceFocus();this.drawMagnifier();
+      this.drawPieceHover();this.drawPieceFocus();this.drawMagnifier();
     }
   }
   window.TableScene=TableScene;

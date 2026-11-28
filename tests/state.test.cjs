@@ -491,12 +491,12 @@ test('found outlines preserve the screwdriver silhouette and reuse its bitmap wh
   }
   assert.ok(gap,'narrow shaft leaves empty space inside the former convex outline');
   assert.ok(!scene.outlineMask.paths.some(poly=>inside(gap,poly)),'outline silhouette does not bridge that empty space');
-  const image=scene.outlineCache.get('13:success:2.5').image;
-  scene.drawPartOutline(13,'success',2.5);assert.equal(scene.outlineCache.get('13:success:2.5').image,image,'hover paints reuse the silhouette bitmap');
+  const image=scene.outlineCache.get('13:success:2.5:2').image;
+  scene.drawPartOutline(13,'success',2.5);assert.equal(scene.outlineCache.get('13:success:2.5:2').image,image,'hover paints reuse the silhouette bitmap');
   scene.setFrame(.8,[0,0,0,0],null,{index:0,progress:.02});scene.drawPartOutline(13,'success',2.5);
-  const approaching=scene.outlineCache.get('13:success:2.5');
+  const approaching=scene.outlineCache.get('13:success:2.5:2');
   scene.setFrame(.8,[0,0,0,0],null,{index:0,progress:.10});scene.drawPartOutline(13,'success',2.5);
-  const engaged=scene.outlineCache.get('13:success:2.5');
+  const engaged=scene.outlineCache.get('13:success:2.5:2');
   assert.notEqual(engaged.image,approaching.image,'moving the driver refreshes its outline before the cam starts turning');
   assert.notDeepEqual(engaged.bounds,approaching.bounds,'the outline follows the approaching driver');
 });
@@ -845,10 +845,66 @@ test('piece focus uses focus-visible so pointer selection does not leave a keybo
  const focused=[];app.scene.drawPartOutline=(part,color)=>focused.push([part,color]);
  for(const amount of [0,.3,.65,.82,1]){
    app.scene.setAmount(amount);focused.length=0;app.scene.drawPieceFocus();
-   assert.deepEqual(focused,[[5,'found-outline']],'keyboard focus remains green throughout assembly');
+   assert.deepEqual(focused,[[5,'focus']],'keyboard focus stays distinct from checked green throughout assembly');
  }
 });
 
+
+test('checked, focus, and hover outlines remain independent in native and fallback rendering',()=>{
+  for(const native of [true,false]){
+    const app=boot({native}),scene=app.scene,canvas=app.elements.assembly,drawn=[];
+    const draw=scene.drawPartOutline.bind(scene);
+    scene.drawPartOutline=(part,color,width=2,gap=2)=>{drawn.push({part,color,width,gap});draw(part,color,width,gap);};
+    const pointFor=part=>{
+      for(const face of scene.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke)){
+        const center=face.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/face.points.length),[0,0,0]);
+        const [clientX,clientY]=scene.project(center);
+        if(scene.pick({clientX,clientY})?.partIndex===part)return {clientX,clientY};
+      }
+      assert.fail('piece has a visible surface');
+    };
+    const paint=()=>{drawn.length=0;scene.requestDraw();};
+    const partsFor=color=>drawn.filter(outline=>outline.color===color).map(outline=>outline.part).sort();
+    app.check('part-leg-1');app.check('part-leg-2');
+    app.elements['part-leg-1'].matches=()=>true;app.elements['part-leg-2'].matches=()=>true;
+    app.elements['label-leg-1'].dispatch('focusin',{target:app.elements['part-leg-1']});
+    const surface=native?canvas:app.elements['label-leg-2'],location=pointFor(6);
+    const before=app.draws();surface.dispatch('pointermove',location);surface.dispatch('pointermove',location);
+    assert.equal(app.draws(),before,'hover paints coalesce even with magnification off');
+    drawn.length=0;app.tick(16);
+    assert.deepEqual(partsFor('success'),[5,6]);assert.deepEqual(partsFor('focus'),[5]);assert.deepEqual(partsFor('accent'),[6]);
+    const checked=drawn.find(o=>o.color==='success');
+    for(const ring of drawn.filter(o=>o.color==='focus'||o.color==='accent'))assert.ok(ring.gap>checked.gap+checked.width,'interaction ring leaves checked green visible');
+    assert.ok(drawn.find(o=>o.color==='focus').width>drawn.find(o=>o.color==='accent').width,'focus is stronger than hover');
+    app.elements['label-leg-1'].dispatch('focusout');app.elements['label-leg-2'].dispatch('focusin',{target:app.elements['part-leg-2']});paint();
+    assert.deepEqual(partsFor('focus'),[6],'only the current piece has focus');assert.deepEqual(partsFor('accent'),[],'focus takes precedence over hover on the same piece');
+    assert.deepEqual(partsFor('success'),[5,6],'changing focus does not uncheck either piece');
+    app.check('part-leg-2',false);paint();assert.deepEqual(partsFor('success'),[5]);assert.deepEqual(partsFor('focus'),[6],'unchecked controls can still have focus');
+    app.elements['label-leg-2'].dispatch('focusout');paint();assert.deepEqual(partsFor('focus'),[]);assert.deepEqual(partsFor('accent'),[6]);
+    surface.dispatch('pointermove',{...location,buttons:1});app.tick(32);paint();assert.deepEqual(partsFor('accent'),[],'dragging clears hover');
+    surface.dispatch('pointermove',{...location,pointerType:'touch'});app.tick(48);paint();assert.deepEqual(partsFor('accent'),[],'touch does not leave hover behind');
+    surface.dispatch('pointermove',location);app.tick(64);
+    scene.setAmount(.8);paint();assert.notEqual(scene.hoveredPart,6,'moving geometry is re-picked beneath a stationary pointer');
+    scene.setAmount(0);app.elements['part-leg-2'].disabled=true;surface.dispatch('pointermove',location);app.tick(80);paint();assert.deepEqual(partsFor('accent'),[],'disabled controls do not advertise hover');
+    surface.dispatch('pointerleave');app.tick(96);paint();assert.equal(scene.hoveredPart,null);assert.deepEqual(partsFor('success'),[5],'leaving keeps checked green intact');
+    assert.deepEqual(app.paintMutations,[],'hover never mutates native drawable snapshots during paint');
+  }
+});
+
+test('assembly cam focus and hover coexist with persistent checked outlines',()=>{
+  const app=boot(),scene=app.scene;app.inventory();app.click('next');app.click('manual-assembly');app.click('next');scene.setRotation(5);
+  const input=app.elements['tighten-cam-1'];assert.equal(input.disabled,false);input.matches=()=>true;
+  app.elements['tighten-cam-1'].dispatch('focusin',{target:input});
+  const cap=scene.faces.find(f=>f.partIndex===10&&f.decal);
+  const center=cap.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/cap.points.length),[0,0,0]);
+  const [clientX,clientY]=scene.project(center);assert.equal(scene.pick({clientX,clientY})?.partIndex,10);
+  const drawn=[];scene.drawPartOutline=(part,color)=>drawn.push([part,color]);
+  app.elements.assembly.dispatch('pointermove',{clientX,clientY});app.tick(16);
+  assert.deepEqual(drawn.filter(([,color])=>color==='focus'),[[9,'focus']]);
+  assert.deepEqual(drawn.filter(([,color])=>color==='accent'),[[10,'accent']]);
+  for(const part of [9,10])assert.ok(drawn.some(([p,color])=>p===part&&color==='success'),'checked cam stays green during interaction');
+  assert.ok(partIds.every(id=>app.elements[id].checked),'interaction does not alter verified inventory');
+});
 
 test('all four underside sockets and all four loose cam bores are visible',()=>{
  const app=boot(),scene=app.scene;
