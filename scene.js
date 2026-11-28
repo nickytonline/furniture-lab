@@ -348,14 +348,17 @@
           }
         }
       }
-      if((a<.18||a>=.42&&a<.96)&&!(this.camTool&&a>=.8&&a<=.96)){
+      // Once cam tightening starts, only draw the engaged/approaching tool.
+      // Restoring the inventory pose between cam pairs makes it drift across
+      // the drawing while the camera rotates to the other side.
+      if(a<.18||a>=.42&&a<.8){
         this.partKind='screwdriver';this.partIndex=13;
         const rest=transform(toolRestCenter,-Math.PI/5,Math.PI/2);
         const start=this.faces.length;
         this.screwdriver(rest);
-        for(const face of this.faces.slice(start))face.opacity=1-smooth((a-.94)/.02);
+        for(const face of this.faces.slice(start))face.opacity=1-smooth((a-.78)/.02);
         const side=visible(rest,[0,1,0])?1:-1;
-        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.94,[0,side*11.2,103]);
+        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.78,[0,side*11.2,103]);
       }
     }
     drawGroupLegends() {

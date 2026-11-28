@@ -528,6 +528,7 @@ test('screwdriver seats in each cam slot before automatic and manual turns, then
   manual.tick(34050);check(manual.scene,2,true);assert.ok(Math.abs(manual.scene.camTurns[2]-.25)<1e-8);
   manual.tick(34450);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],.5);
   manual.tick(34500);assert.equal(manual.scene.camTool,null);
+  assert.ok(!manual.scene.faces.some(f=>f.kind==='screwdriver'),'idle manual tightening does not restore the inventory tool');
 });
 
 test('optional magnifier follows the whole canvas smoothly and preserves native controls',()=>{
@@ -584,8 +585,14 @@ test('automatic tour tightens visible inner pair, rotates, tightens the other pa
   app.tick(33600);assert.equal(app.scene.amount,.8,'all four legs take twelve seconds');
   app.tick(35100);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
   app.tick(36600);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
+  assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool stays hidden after withdrawing from the first pair');
   app.tick(37500);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
+  assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'camera rotation never restores the inventory tool pose');
+  assert.equal(app.elements['label-screwdriver'].inert,true,'hidden tool label stays out of the tab order');
   app.tick(38400);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
+  app.tick(38475);
+  const approachingTool=app.scene.faces.filter(f=>f.kind==='screwdriver');
+  assert.ok(approachingTool.length>0&&approachingTool.every(f=>f.camOwner===2&&f.opacity>0&&f.opacity<1),'tool fades in at the next cam after rotation');
   app.tick(39900);assert.equal(app.scene.camTurns[2],1);
   app.tick(41400);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
   app.tick(42650);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
