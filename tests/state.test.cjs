@@ -571,7 +571,7 @@ test('rotating bolt heads have one top surface without an overlapping shaft cap'
 });
 
 test('screws enter their holes before turning and one screwdriver stays engaged while driving',()=>{
-  const {scene}=boot(),previous=new Map(),seated=new Set(),driven=new Set();
+  const {scene}=boot(),previous=new Map(),seated=new Set(),driven=new Set(),rotation=[0,0,0,0];
   let previousBlade=null;
   const center=points=>points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i]/points.length,0));
   for(let step=180;step<=420;step++){
@@ -585,14 +585,17 @@ test('screws enter their holes before turning and one screwdriver stays engaged 
       const head=center(slot.points),direction=slot.points[0].map((v,j)=>v-slot.points[1][j]);
       const angle=Math.atan2(direction[1],direction[0]),tipHeight=head[2]-.15-62;
       const changed=previous.has(i)&&Math.abs(angle-previous.get(i))>1e-8;
+      if(previous.has(i))rotation[i]+=Math.atan2(Math.sin(angle-previous.get(i)),Math.cos(angle-previous.get(i)));
       if(step===420){
-        assert.ok(Math.abs(tipHeight-9)<1e-8,'finished screw is seated 11 mm into the 20 mm tabletop');
+        assert.ok(Math.abs(rotation[i]-6*Math.PI)<1e-8,'each screw makes three full turns after seating');
+        assert.ok(Math.abs(tipHeight-4)<1e-8,'finished screw is seated 16 mm into the 20 mm tabletop');
         assert.ok(Math.abs(direction[1])<1e-8&&Math.abs(direction[2])<1e-8,'all finished screw slots align with the tabletop long edge');
       }
       if(changed){
         turning++;driven.add(i);
         assert.ok(seated.has(i),'tip is already inside its hole before the first turn');
         assert.ok(tipHeight<20,'rotating screw remains inside the wood');
+        assert.ok(Math.abs(tipHeight-(19-rotation[i]*5/(2*Math.PI)))<1e-8,'each full turn advances the screw 5 mm into the wood');
         assert.ok(Math.hypot(head[0]-sockets[i][0],head[1]-sockets[i][1])<1e-8,'rotating screw stays aligned with its hole');
         assert.equal(blades.length,1,'every turning screw has a screwdriver');
         const blade=blades[0],tip=center(blade.points);
@@ -614,7 +617,7 @@ test('screws enter their holes before turning and one screwdriver stays engaged 
   scene.amount=.8;scene.build();
   for(let i=0;i<4;i++){
     const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal);
-    assert.ok(Math.abs(center(cap.points)[2]-69)<1e-8,'cam bore meets the center of the deeper screw head');
+    assert.ok(Math.abs(center(cap.points)[2]-64)<1e-8,'cam bore meets the center of the deeper screw head');
   }
 });
 
@@ -778,12 +781,12 @@ test('cams pre-fit into loose legs, move with them, and stay visible for tighten
    const frames=[0,1,2,3].map(legFrame);
    for(const f of scene.faces.filter(f=>f.kind==='cam'&&!f.el))for(const p of f.points)for(let i=0;i<4;i++){
      const [x,y,z]=frames[i](p);
-     if(step<=560&&Math.abs(x)<31.99&&Math.abs(y)<31.99&&Math.abs(z)<199.99){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(x,z-151)<=18.6,'cam enters only its own round bore');}
+     if(step<=560&&Math.abs(x)<31.99&&Math.abs(y)<31.99&&Math.abs(z)<199.99){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(x,z-156)<=18.6,'cam enters only its own round bore');}
    }
    if(step===560)assert.equal(JSON.stringify(scene.faces.filter(f=>f.kind==='leg'&&!f.decal).map(f=>f.points)),looseLegs,'all cams are seated before any leg moves');
    if(step>=560)for(let i=0;i<4;i++){
      const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal),[x,y,z]=frames[i](center(cap));
-     assert.ok(Math.abs(x)<1e-8&&Math.abs(Math.abs(y)-32.15)<1e-8&&Math.abs(z-151)<1e-8,'seated cam stays fixed in its leg');
+     assert.ok(Math.abs(x)<1e-8&&Math.abs(Math.abs(y)-32.15)<1e-8&&Math.abs(z-156)<1e-8,'seated cam stays fixed in its leg');
    }
  }
  scene.setAmount(.82);
