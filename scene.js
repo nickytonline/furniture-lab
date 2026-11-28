@@ -16,8 +16,8 @@
     };
   }
   class TableScene {
-    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {} } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, yaw: 0, camTurns: [0, 0, 0, 0], showLabels: true });
+    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {}, zoom = 1.5 } = {}) {
+      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], showLabels: true });
       this.ctx = canvas.getContext('2d');
       this.focusedPart=null;
       this.native = typeof this.ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
@@ -294,10 +294,11 @@
       if(!TableScene.frameBounds){
         const amount=this.amount, labels=this.labels, buttons=this.camButtons;
         this.labels=[];this.camButtons=[];
-        const samples=[];
+        const samples=[];let centerX=0;
         for(let step=0;step<=100;step++){
           let extent=0,lower=Infinity,upper=-Infinity;
           this.amount=step/100;this.build();
+          if(step===0){const xs=this.faces.flatMap(f=>f.points.map(p=>(p[0]-p[1])*.86));centerX=(Math.min(...xs)+Math.max(...xs))/2;}
           for(const f of this.faces)for(const p of f.points){
             const radius=Math.hypot(p[0],p[1])*Math.SQRT2;
             extent=Math.max(extent,.86*radius);
@@ -306,13 +307,15 @@
           }
           samples.push({extent,lower,upper});
         }
-        TableScene.frameBounds={extent:Math.max(...samples.map(v=>v.extent)),lower:Math.min(...samples.map(v=>v.lower)),upper:Math.max(...samples.map(v=>v.upper))};
+        TableScene.frameBounds={centerX,extent:Math.max(...samples.map(v=>v.extent)),lower:Math.min(...samples.map(v=>v.lower)),upper:Math.max(...samples.map(v=>v.upper))};
         this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
         this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
       }
-      const {extent,lower,upper}=TableScene.frameBounds,padding=28;
-      this.scale=Math.min((this.width-2*padding)/(2*extent),(this.height-2*padding)/(upper-lower));
-      this.ox=this.width/2;this.oy=(this.height-(lower+upper)*this.scale)/2;
+      const {centerX,extent,lower,upper}=TableScene.frameBounds,padding=28;
+      // The taller drawing area reserves room for the requested 1.5× view;
+      // use its original height as the reference so fitting cannot cancel zoom.
+      this.scale=this.zoom*Math.min((this.width-2*padding)/(2*extent),(this.height/1.5-2*padding)/(upper-lower));
+      this.ox=this.width/2-centerX*this.scale;this.oy=(this.height-(lower+upper)*this.scale)/2;
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);

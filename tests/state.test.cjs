@@ -138,9 +138,9 @@ test('cam tightening changes the cam slot without spinning the leg',()=>{
   assert.equal(JSON.stringify(before),JSON.stringify(after));
 });
 
-test('all shapes stay inside the canvas during assembly and a full camera orbit',()=>{
+test('fit view keeps all shapes inside the canvas during assembly and a full camera orbit',()=>{
   for(const [width,height] of [[286,350],[366,390],[686,460],[720,520]]){
-    const app=boot({width,height});const scene=new app.context.TableScene(app.elements.assembly);
+    const app=boot({width,height});const scene=new app.context.TableScene(app.elements.assembly,{zoom:1});
     for(const amount of [0,.1,.2,.3,.4,.5,.6,.7,.8,.9,1])for(const angle of [0,45,90,135,180,225,270,315]){
       scene.setRotation(angle);scene.setAmount(amount);
       for(const f of scene.faces)for(const point of f.points){const [x,y]=scene.project(point);assert.ok(x>=23&&x<=width-23);assert.ok(y>=23&&y<=height-23);}
@@ -208,8 +208,10 @@ test('mouse drag and canvas keyboard rotation synchronize the slider without sel
 });
 
 test('camera magnification and projection stay constant through assembly, explosion, and rotation',()=>{
-  const app=boot(),scene=new app.context.TableScene(app.elements.assembly);
+  const app=boot(),scene=app.scene;
   const scale=scene.scale,elevation=scene.elevation,origin=[scene.ox,scene.oy];
+  app.click('zoom-view');assert.equal(scene.zoom,1);assert.ok(Math.abs(scene.scale*1.5-scale)<1e-10,'default pieces are exactly 1.5 times the fit size');
+  app.click('zoom-view');assert.equal(scene.scale,scale);
   for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.95,.8,.7,.55,.42,.2,0]){scene.setAmount(amount);for(const angle of [0,30,90,135,180,270]){scene.setRotation(angle);assert.equal(scene.scale,scale);assert.equal(scene.elevation,elevation);assert.deepEqual([scene.ox,scene.oy],origin);}}
 });
 

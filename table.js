@@ -166,6 +166,12 @@
   $('rotation-range').addEventListener('input', e => {stop();setRotation(Number(e.target.value));});
   $('rotate-left').addEventListener('click', () => setRotation(Number($('rotation-range').value)-45));
   $('rotate-right').addEventListener('click', () => setRotation(Number($('rotation-range').value)+45));
+  $('zoom-view').addEventListener('click',()=>{
+    scene.zoom=scene.zoom===1.5?1:1.5;
+    $('zoom-view').textContent=scene.zoom===1.5?'1.5×':'1×';
+    $('zoom-view').setAttribute('aria-label',scene.zoom===1.5?'Fit all pieces in view':'Enlarge pieces to 1.5 times');
+    scene.requestDraw();
+  });
   document.querySelectorAll('[data-joint]').forEach((button,i) => button.addEventListener('click', () => selectJoint(i)));
   [1,2,3,4].forEach(i => $(`tighten-cam-${i}`).addEventListener('click', () => turnCam(i-1)));
   $('tighten-selected').addEventListener('click', () => turnCam(state.selectedJoint));
