@@ -12,3 +12,4 @@
 - Make small, coherent commits as work is completed, using Conventional Commits such as `feat:`, `fix:`, `test:`, and `docs:`. Preserve unrelated user changes and do not push unless requested.
 - Keep README behavior and verification notes consistent with the implementation.
 - Follow an IKEA-inspired instruction-sheet style: illustrations, part references, quantities, and concise action steps. Use “Screws” in user-facing copy for the cam connector fasteners; avoid filler such as “on the floor.” Preserve descriptive accessible names and keyboard help.
+- Verify step one with native required-checkbox form validation, then wait for Next before pushing history and clearing selection through a view transition. Preserve recorded inventory and Back/Forward behavior. Validate later steps from actual assembly state; no completion checkbox. Only Assemble bypasses the guided prerequisites. The final step is “Tighten the legs.”

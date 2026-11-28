@@ -147,9 +147,6 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .legend-swatch.found { background: var(--color-success); }
 .legend-swatch.connecting { background: var(--color-accent); }
 .packing-help { margin-top: 20px; }
-.completion-control { display: flex; gap: 12px; align-items: center; font-size: 14px; font-weight: 650; min-height: 44px; }
-.completion-control:has(:disabled) { color: var(--color-muted); }
-.completion-hint { font-size: 12px; color: var(--color-muted); min-height: 38px; margin: 0 0 16px; }
 .step-actions { display: flex; gap: 12px; }
 .step-actions > * { flex: 1; padding-inline: 12px; }
 .saved-note { text-align: center; font-size: 11px; margin-top: 20px; color: var(--color-muted); }
@@ -173,7 +170,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .guide { grid-column: 1 / -1; border-top: 1px solid var(--color-rule); display: grid; grid-template-columns: minmax(0, 1fr) 280px; column-gap: 48px; align-items: start; }
   .step-nav { grid-column: 1 / -1; max-width: 320px; width: 100%; margin-bottom: 28px; }
   .step-content { grid-column: 1; grid-row: 2 / 6; }
-  .completion-control, .completion-hint, .step-actions, .saved-note { grid-column: 2; }
+  .step-actions, .saved-note { grid-column: 2; }
   .step-content h2 { margin-top: 8px; }
   .instruction-note { margin-block: 16px; }
   .needed { margin-block: 16px 0; }
@@ -254,8 +251,6 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .instruction-note { margin: 12px 0; padding: 10px 0; font-size: 12px; }
 .needed { margin: 12px 0; }
 .needed p { font-size: 12px; margin-top: 4px; }
-.completion-control { font-size: 12px; min-height: 36px; }
-.completion-hint { font-size: 11px; min-height: 30px; margin-bottom: 8px; }
 .step-actions { gap: 8px; }
 .step-actions .button { min-height: 36px; padding: 6px 8px; font-size: 12px; }
 .saved-note { font-size: 10px; margin-top: 8px; }
@@ -294,3 +289,6 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .drawing-panel { height: max(410px, calc(100dvh - 140px)); }
   .drawing-toolbar { font-size: 11px; }
 }
+
+/* Crossfade the inventory selection and instructions before assembly starts. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; }

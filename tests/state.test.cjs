@@ -7,11 +7,14 @@ const vm = require('node:vm');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 
-function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true } = {}) {
+function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true, viewTransitions = false } = {}) {
   const ids = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
   let drawCalls = 0, lastMatrix = null, painting=false, now=0, nextFrame=0;
   const paintMutations=[], raf=new Map();
   const painted = [], geometry = [];
+  const windowEvents={},historyEntries=[{state:null,url:''}],transitions=[];let historyIndex=0;
+  const history={get state(){return historyEntries[historyIndex].state;},pushState(state,title,url){historyEntries.splice(++historyIndex);historyEntries.push({state,url});},replaceState(state,title,url){historyEntries[historyIndex]={state,url};},
+    back(){if(historyIndex>0){historyIndex--;windowEvents.popstate?.({state:this.state});}},forward(){if(historyIndex<historyEntries.length-1){historyIndex++;windowEvents.popstate?.({state:this.state});}}};
   function element(id) {
     const listeners = {};
     const el = { id, checked: false, disabled: false, hidden: false, value: '', style: {}, dataset: {}, children: [],
@@ -26,6 +29,9 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     return new Proxy(el,{set(target,key,value){if(painting&&['hidden','inert','textContent','innerHTML'].includes(key))paintMutations.push({id,key});target[key]=value;return true;}});
   }
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
+  const requiredIds=[...fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<input id="(part-[^"]+)"[^>]*\brequired\b/g)].map(m=>m[1]);
+  elements['parts-form'].checkValidity=()=>requiredIds.every(id=>elements[id].disabled||elements[id].checked);
+  elements['parts-form'].reportValidity=()=>{elements['parts-form'].reported=true;return elements['parts-form'].checkValidity();};
   const steps = Array.from({ length: 4 }, (_, i) => Object.assign(element(`step-${i}`), { dataset: { step: String(i) } }));
   const joints = Array.from({length:4},(_,i)=>Object.assign(element(`joint-${i}`),{dataset:{joint:String(i)}}));
   const panel=element('inventory-panel');
@@ -52,14 +58,19 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     matchMedia: () => ({ matches: reducedMotion, addEventListener() {} }), requestAnimationFrame: fn => {raf.set(++nextFrame,fn);return nextFrame;}, cancelAnimationFrame(id) {raf.delete(id);}
   };
   context.window = context;
+  context.history=history;context.addEventListener=(name,fn)=>{windowEvents[name]=fn;};
+  if(viewTransitions)context.document.startViewTransition=update=>{
+    let resolve;const finished=new Promise(done=>{resolve=done;});
+    const transition={ready:Promise.resolve(),finished,update,finish:resolve,skipTransition:resolve};transitions.push(transition);return transition;
+  };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(root,'scene.js'),'utf8'),context);
   const Renderer=context.TableScene;let scene;context.TableScene=class extends Renderer{constructor(...args){super(...args);scene=this;}};
   vm.runInContext(fs.readFileSync(path.join(root,'table.js'),'utf8'),context);
-  function click(id) { assert.equal(elements[id].disabled, false); elements[id].dispatch('click'); }
+  function click(id) { assert.equal(elements[id].disabled, false);elements[id].dispatch('click');if(id==='next'&&elements['parts-form'].reportValidity())elements['parts-form'].dispatch('submit',{preventDefault(){}}); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
   function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`), 'part-screwdriver'].forEach(id => check(id)); }
-  return { scene, paintMutations, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
+  return { scene, paintMutations, history, historyEntries, transitions, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
@@ -123,9 +134,84 @@ test('partial inventory updates exact counts and persists',()=>{
   const restored=boot({saved:app.stored()});assert.equal(restored.elements['part-leg-4'].checked,false);restored.click('resume-progress');assert.equal(restored.elements['part-leg-4'].checked,true);assert.equal(restored.elements['part-leg-1'].checked,false);
 });
 
+test('required parts block later steps and scrubbing until Next or explicit automatic assembly',()=>{
+  const app=boot(),form=app.elements['parts-form'];
+  assert.equal(form.checkValidity(),false);assert.equal(app.elements.next.disabled,true);
+  assert.ok(app.steps.slice(1).every(step=>step.disabled));
+  app.steps[1].dispatch('click');assert.equal(form.reported,true);assert.equal(app.history.state.flatpackStep,0);
+  app.elements['assembly-range'].value='100';app.elements['assembly-range'].dispatch('input');
+  assert.equal(app.scene.amount,0,'scrubbing cannot bypass verification');
+  partIds.slice(0,-1).forEach(id=>app.check(id));assert.equal(form.checkValidity(),false);
+  app.check(partIds.at(-1));assert.equal(form.checkValidity(),true);
+  assert.equal(app.history.state.flatpackStep,0,'finding the final part waits for Next');
+  assert.equal(app.historyEntries.length,1);assert.equal(app.elements.next.disabled,false);
+  assert.equal(app.steps[2].disabled,true,'verification alone does not unlock leg attachment');
+  app.click('next');assert.equal(app.history.state.flatpackStep,1);
+  assert.equal(app.elements['step-title'].textContent,'Fit the screws.');
+  assert.ok(partIds.every(id=>!app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(JSON.parse(app.stored()).parts.every(Boolean),'clearing selection retains the inventory');
+  assert.equal(app.elements.progress.value,2,'fitted screws complete step two automatically');
+  const automatic=boot();automatic.click('assemble-legs');
+  assert.equal(automatic.elements.progress.value,4,'Assemble remains the explicit bypass');
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert.equal([...html.matchAll(/<input id="part-[^"]+"[^>]*\brequired\b/g)].length,14);
+  assert.match(html,/<button type="submit" form="parts-form"[^>]*id="next"/);
+  assert.doesNotMatch(html,/id="step-complete"|I’ve completed this step/);
+});
+
+test('Next crossfades verified selection before starting screws and history restores inventory',async()=>{
+  const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();
+  assert.equal(app.transitions.length,0,'checking the last item does not start a transition');
+  app.click('next');assert.equal(app.transitions.length,1);
+  assert.ok(partIds.every(id=>app.elements[id].checked),'old snapshot retains the found pieces');
+  const transition=app.transitions[0];transition.update();
+  assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
+  assert.equal(app.historyEntries[1].url,'#step-2');assert.equal(app.scene.amount,0);
+  assert.ok(partIds.every(id=>!app.elements[id].checked));assert.ok(!app.scene.found.parts.some(Boolean));
+  assert.equal(app.elements['step-title'].focused,true);
+  app.tick(100);assert.equal(app.scene.amount,0,'assembly waits for the crossfade');
+  transition.finish();await Promise.resolve();app.tick(17700);
+  assert.equal(app.scene.amount,.42);assert.equal(app.elements.next.disabled,false);
+  app.history.back();app.transitions[1].update();app.transitions[1].finish();await Promise.resolve();app.tick(35300);
+  assert.equal(app.history.state.flatpackStep,0);assert.equal(app.scene.amount,0);
+  assert.ok(partIds.every(id=>app.elements[id].checked&&!app.elements[id].disabled));
+  assert.equal(app.historyEntries.length,2,'Back does not push an extra entry');
+  app.history.forward();app.transitions[2].update();app.transitions[2].finish();await Promise.resolve();
+  assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
+});
+
+test('reduced motion skips view transitions and incomplete inventory blocks history Forward',()=>{
+  const app=boot({viewTransitions:true});app.inventory();app.click('next');
+  assert.equal(app.transitions.length,0);assert.equal(app.scene.amount,.42);
+  app.history.back();app.check('part-cam-4',false);app.history.forward();
+  assert.equal(app.history.state.flatpackStep,0);assert.equal(app.elements.next.disabled,true);
+  assert.equal(app.elements['parts-form'].checkValidity(),false);
+});
+
+test('reset cancels a pending step transition without stale navigation or animation',async()=>{
+  const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();app.click('next');
+  const transition=app.transitions[0];app.click('reset');transition.update();transition.finish();await Promise.resolve();app.tick(50000);
+  assert.equal(app.history.state.flatpackStep,0);assert.equal(app.historyEntries.length,1);
+  assert.equal(app.scene.amount,0);assert.equal(app.elements.progress.value,0);
+});
+
+test('steps validate attachment and tightening without a completion checkbox',()=>{
+  const app=boot();app.inventory();app.click('next');
+  assert.equal(app.elements.progress.value,2);app.click('next');
+  assert.equal(app.scene.amount,.8);assert.equal(app.elements.progress.value,3);
+  app.click('next');assert.equal(app.elements['step-title'].textContent,'Tighten the legs.');
+  assert.equal(app.elements['turn-upright'].disabled,true);
+  app.elements['assembly-range'].value='100';app.elements['assembly-range'].dispatch('input');assert.equal(app.scene.amount,.8);
+  for(let i=0;i<4;i++){app.joints[i].dispatch('click');app.click('tighten-selected');app.click('tighten-selected');}
+  assert.equal(app.elements.progress.value,3,'uprighting is still required to finish');
+  app.click('turn-upright');assert.equal(app.elements.progress.value,4);assert.equal(app.scene.amount,1);
+  const restored=boot({saved:app.stored()});restored.click('resume-progress');assert.equal(restored.scene.amount,1);
+});
+
 test('assembly checks each fitted piece automatically without requiring an inventory check',()=>{
-  const app=boot();
+  const app=boot({reducedMotion:false});
   assert.equal(app.elements['assemble-legs'].disabled,false);
+  app.click('play');
   const preview=value=>{app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');};
   preview(18);assert.equal(app.elements['part-top'].checked,true);assert.equal(app.elements['part-screwdriver'].checked,true);
   preview(23.9);assert.equal(app.elements['part-stud-1'].checked,false);
@@ -138,8 +224,7 @@ test('assembly checks each fitted piece automatically without requiring an inven
   preview(62);assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['part-leg-2'].checked,false);
   preview(80);assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');
   preview(0);assert.ok(partIds.every(id=>app.elements[id].checked),'explosion does not lose the inventory');
-  const fresh=boot();fresh.click('manual-assembly');assert.ok(partIds.every(id=>fresh.elements[id].checked));
-  assert.equal(fresh.elements['tighten-selected'].disabled,false);
+  const fresh=boot();assert.equal(fresh.elements['manual-assembly'].disabled,true);fresh.click('assemble-legs');assert.ok(JSON.parse(fresh.stored()).parts.every(Boolean));
 });
 
 test('older inventory saves add the included screwdriver without changing the four-cam count',()=>{
@@ -154,7 +239,7 @@ test('older inventory saves add the included screwdriver without changing the fo
 
 test('completion keeps assembly available and marks the fixed status ready',()=>{
   const app=boot();app.inventory();
-  assert.equal(app.elements['assemble-legs'].disabled,false);assert.equal(app.elements['manual-assembly'].disabled,false);
+  assert.equal(app.elements['assemble-legs'].disabled,false);assert.equal(app.elements['manual-assembly'].disabled,true);assert.equal(app.elements['next'].disabled,false);
   assert.equal(app.panel.dataset.ready,'true');assert.match(app.elements['inventory-status'].textContent,/Everything is here/);
   assert.equal(app.elements['assemble-legs'].hidden,false);
   app.check('part-cam-4',false);assert.equal(app.elements['assemble-legs'].disabled,false);assert.equal(app.panel.dataset.ready,'false');
@@ -165,11 +250,12 @@ test('automatic assembly positions all parts and tightens all four cams',()=>{
   const app=boot();app.inventory();app.click('assemble-legs');
   assert.equal(app.elements['assembly-range'].value,'100');assert.equal(app.elements['cams-assembly'].textContent,'4 / 4 tightened');
   assert.equal(app.elements.progress.value,4,'finished assembly completes the booklet');
-  assert.ok(partIds.every(id=>app.elements[id].checked));
+  assert.ok(partIds.every(id=>!app.elements[id].checked&&app.elements[id].disabled));
+  assert.ok(JSON.parse(app.stored()).parts.every(Boolean));
 });
 
 test('manual assembly requires two quarter-turns on each separate cam',()=>{
-  const app=boot();app.inventory();app.click('manual-assembly');
+  const app=boot();app.inventory();app.click('next');app.click('manual-assembly');app.click('next');
   assert.equal(app.elements['assembly-range'].value,'80');assert.equal(app.elements['joint-status'].textContent,'0 of 4 cam locks tightened');
   for(let i=0;i<4;i++){
     app.joints[i].dispatch('click');app.click('tighten-selected');
@@ -204,7 +290,7 @@ test('fit view keeps all shapes inside the canvas during assembly and a full cam
 });
 
 test('reset/undo restores inventory and manual cam progress',()=>{
-  const app=boot();app.inventory();app.click('manual-assembly');app.click('tighten-selected');app.click('tighten-selected');
+  const app=boot();app.inventory();app.click('next');app.click('manual-assembly');app.click('next');app.click('tighten-selected');app.click('tighten-selected');
   app.click('reset');assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
   app.click('undo-reset');assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');assert.equal(app.elements['joint-status'].textContent,'1 of 4 cam locks tightened');
 });
@@ -522,7 +608,7 @@ test('screwdriver seats in each cam slot before automatic and manual turns, then
     }
   }
   app.tick(41400);assert.equal(app.scene.camTool,null);assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool disappears after the final cam');
-  const manual=boot({reducedMotion:false});manual.inventory();manual.click('manual-assembly');manual.tick(33600);
+  const manual=boot({reducedMotion:false});manual.inventory();manual.click('next');manual.tick(17600);manual.click('manual-assembly');manual.tick(33600);manual.click('next');
   manual.joints[2].dispatch('click');manual.click('tighten-selected');
   manual.tick(33650);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],0);
   manual.tick(34050);check(manual.scene,2,true);assert.ok(Math.abs(manual.scene.camTurns[2]-.25)<1e-8);
