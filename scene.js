@@ -6,8 +6,11 @@
   const add = (a, b) => a.map((v, i) => v + b[i]);
   const mul = (a, n) => a.map(v => v * n);
   const corners = [[-170, -120], [170, -120], [-170, 120], [170, 120]];
-  const legHalf=200, legSide=32, boreHeight=legHalf-55;
+  const boltLength=62, boltInsertion=11, threadPitch=6;
+  const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
+  const assemblyOrigin = floorPoint(-230, -200, 0);
+  const toolRestCenter = floorPoint(-120, 640, 11);
   function transform(center, yaw = 0, pitch = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     return p => {
@@ -16,10 +19,13 @@
     };
   }
   class TableScene {
-    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {}, zoom = 1.5 } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], showLabels: true });
+    constructor(canvas, { labels = [], camButtons = [], amount = 0, groupLegends = {}, zoom = 1 } = {}) {
+      Object.assign(this, { canvas, labels, camButtons, groupLegends, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
       this.ctx = canvas.getContext('2d');
       this.focusedPart=null;
+      this.hoveredPart=null;
+      this.hoveredPoint=null;
+      this.magnifierDismissed=false;
       this.native = typeof this.ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
       canvas.dataset.native=String(this.native);
       const style = getComputedStyle(document.documentElement);
@@ -31,7 +37,7 @@
       }
       for (const [index,el] of [...labels,...camButtons].entries()){
         el.addEventListener('change',()=>this.requestDraw());
-        el.addEventListener('focusin',event=>{this.focusedElement=event.target;this.focusedPart=index<13?index:9+index-13;this.requestDraw();});
+        el.addEventListener('focusin',event=>{this.focusedElement=event.target;this.focusedPart=index<labels.length?index:9+index-labels.length;this.magnifierDismissed=false;this.requestDraw();});
         el.addEventListener('focusout',()=>{this.focusedElement=null;this.focusedPart=null;this.requestDraw();});
       }
       // Canvas surface picking complements the real native checkbox hit regions.
@@ -44,7 +50,18 @@
         const control=face.kind==='cam'&&this.amount>=.8?this.camButtons[face.partIndex-9]:this.labels[face.partIndex]?.querySelector('input');
         if(control&&!control.disabled){control.focus({preventScroll:true});control.click();}
       });
-      canvas.addEventListener('pointermove',event=>{const face=this.pick(event);canvas.style.cursor=face?'pointer':'default';});
+      canvas.addEventListener('pointermove',event=>{
+        const face=event.buttons||event.pointerType==='touch'?null:this.pick(event);
+        canvas.style.cursor=face?'pointer':'default';
+        const part=face?.partIndex??null;
+        const changed=part!==this.hoveredPart,rect=canvas.getBoundingClientRect();
+        this.hoveredPoint=part===null?null:[event.clientX-rect.left,event.clientY-rect.top];
+        if(changed)this.magnifierDismissed=false;
+        this.hoveredPart=part;
+        if(changed||part!==null)this.requestDraw();
+      });
+      canvas.addEventListener('pointerleave',()=>{this.hoveredPart=null;this.hoveredPoint=null;this.requestDraw();});
+      canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){this.magnifierDismissed=true;this.requestDraw();}});
       this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas); this.resize();
     }
     pick(event) {
@@ -66,10 +83,10 @@
       this.canvas.width = Math.round(r.width * this.dpr); this.canvas.height = Math.round(r.height * this.dpr); this.requestDraw();
     }
     setAmount(a) { this.amount = clamp(a); this.requestDraw(); }
-    setFrame(a, turns, degrees=null) { this.amount=clamp(a); this.camTurns=turns.map(clamp); if(degrees!==null)this.yaw=degrees*Math.PI/180; this.requestDraw(); }
+    setFrame(a, turns, degrees=null, camTool=null) { this.amount=clamp(a); this.camTurns=turns.map(clamp); this.camTool=camTool; if(degrees!==null)this.yaw=degrees*Math.PI/180; this.requestDraw(); }
     setFound(groups) { this.found=groups; this.requestDraw(); }
     setRotation(degrees) { this.yaw = degrees * Math.PI / 180; this.requestDraw(); }
-    setCamTurns(turns) { this.camTurns = turns.map(clamp); this.requestDraw(); }
+    setCamTurns(turns, camTool=null) { this.camTurns = turns.map(clamp); this.camTool=camTool; this.requestDraw(); }
     requestDraw() {
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
@@ -127,6 +144,23 @@
         const b=[-a[0],-a[1],a[2]]; this.faces.push({points:[t(a),t(b)],color:'ink',stroke:true,weight:3,kind:this.partKind,partIndex:this.partIndex});
       }
     }
+    screwdriver(t) {
+      // Flat blade, steel shaft, and a blue handle with visible rotating grips.
+      const zero=t([0,0,0]), normal=n=>t(n).map((v,i)=>v-zero[i]);
+      const blade=[[-5,-1,0],[5,-1,0],[5,1,0],[-5,1,0],[-3,-1,10],[3,-1,10],[3,1,10],[-3,1,10]];
+      for(const [indices,n] of [[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,1,5,4],[0,-1,0]],[[1,2,6,5],[1,0,.2]],[[2,3,7,6],[0,1,0]],[[3,0,4,7],[-1,0,.2]]]){
+        this.face(indices.map(i=>t(blade[i])),'metal-light',true,normal(n));
+      }
+      this.cylinder(p=>t(add(p,[0,0,42])),2.5,64);
+      this.cylinder(p=>t(add(p,[0,0,76])),8,4);
+      const start=this.faces.length;
+      this.cylinder(p=>t(add(p,[0,0,103])),11,50);
+      for(const face of this.faces.slice(start))face.color='accent';
+      for(let i=0;i<8;i++){
+        const angle=i*Math.PI/4,n=[Math.cos(angle),Math.sin(angle),0];
+        this.faces.push({points:[t([n[0]*11.1,n[1]*11.1,85]),t([n[0]*11.1,n[1]*11.1,121])],color:'ink',stroke:true,weight:1.5,normal:normal(n),kind:this.partKind,partIndex:this.partIndex});
+      }
+    }
     disk(t,r,color,normal=null) { this.face(Array.from({length:32},(_,i)=>t([Math.cos(i*Math.PI/16)*r,Math.sin(i*Math.PI/16)*r,0])),color,false,normal);this.faces.at(-1).decal=true; }
     camBarrel(t,bottom,top,mouth) {
       if(bottom>=top-.0001)return;
@@ -172,12 +206,13 @@
       const turn=finish*Math.PI, c=Math.cos(turn), sn=Math.sin(turn);
       const pivot=legHalf+10;
       const clearance=Math.max(0,230*Math.abs(sn)+pivot*Math.abs(c)-pivot);
-      const world=p=>[p[0]*c+(p[2]-pivot)*sn,p[1],pivot-p[0]*sn+(p[2]-pivot)*c+clearance];
+      const world=p=>[assemblyOrigin[0]+(p[0]-assemblyOrigin[0])*c+(p[2]-pivot)*sn,p[1],pivot-(p[0]-assemblyOrigin[0])*sn+(p[2]-pivot)*c+clearance];
       const wrap=t=>p=>world(t(p));
       const visible=(t,n)=>{const o=t([0,0,0]);return this.raw(t(n).map((v,i)=>v-o[i]))[2]>0;};
       this.partKind='tabletop'; this.partIndex=0;
-      const topCenter=mix(floorPoint(-230,-200,10),[0,0,10],flip);
-      topCenter[2]+=150*Math.sin(flip*Math.PI);
+      // Flip over the original floor position; bring the fittings and legs here.
+      // Lift by the board's rotated half-height so its edges clear the floor.
+      const topCenter=add(assemblyOrigin,[0,0,230*Math.sin(flip*Math.PI)+10*Math.abs(Math.cos(flip*Math.PI))]);
       const tt=wrap(transform(topCenter,-Math.PI/6*(1-flip),Math.PI*flip));
       this.cube(tt,460,340,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
@@ -189,10 +224,15 @@
       this.topInFront=visible(tt,[0,0,1]);
       for(let i=0;i<4;i++) {
         const [cx,cz]=corners[i], sign=cz<0?1:-1;
-        const boltT=clamp((a-.18-i*.018)/.166), approach=smooth(boltT/.68), screw=smooth((boltT-.68)/.32);
+        // One tool fits the four bolts in sequence: lift, align, insert, drive.
+        const boltT=clamp((a-.18-i*.06)/.06), approach=smooth((boltT-.12)/.20);
+        const insert=smooth((boltT-.32)/.12), screw=smooth((boltT-.54)/.32);
+        // Each next slot matches the driver's previous ending angle, so the
+        // driver can travel between screws without spinning in the air.
+        const screwAngle=(i+screw)*Math.PI*2*(boltInsertion-1)/threadPitch;
         const legT=clamp((a-.56-i*.012)/.204), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
         const cams=clamp((a-.42-i*.012)/.104);
-        const legCenter=mix(floorPoint(380,-340+i*260,legSide),[-cx,cz,legHalf+100],travel);
+        const legCenter=mix(floorPoint(380,-340+i*260,legSide),add(assemblyOrigin,[-cx,cz,legHalf+100]),travel);
         legCenter[2]-=80*seat;
         const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-travel),Math.PI/2+Math.PI/2*travel));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,legSide*2,legSide*2,legHalf*2);
@@ -203,36 +243,52 @@
         this.control(this.labels[5+i],lt,[-legDirection*side*28,side*(legSide+.2),legDirection>0?-195:35],[0,0,legDirection],[side*legDirection,0,0],230,56,this.showLabels,[0,side*(legSide+.2),0]);
         const bore=p=>lt([p[0],sign*(legSide+.15),boreHeight+p[1]]);
         if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
-        // A bolt moves over its socket, then visibly turns while threading down.
+        // Seat the tip 1 mm inside its socket before the screwdriver turns it.
         // Clip only the shaft inside wood: the exposed segment shortens continuously.
-        const bc=mix(floorPoint(-280+i*85,225,31),[-cx,cz,70],approach);
-        bc[2]-=24*screw;
+        const bc=mix(floorPoint(-280+i*85,225,70),add(assemblyOrigin,[-cx,cz,70]),approach);
+        bc[2]=31+39*smooth(boltT/.12)-20*insert-(boltInsertion-1)*screw;
         const bottom=bc[2]-31, top=bc[2]+31;
-        const exposedBottom=approach>=.999?Math.max(20,bottom):bottom;
+        const exposedBottom=boltT>=.32?Math.max(20,bottom):bottom;
         const exposedTop=travel>=.999?Math.min(top,legCenter[2]-legHalf):top;
-        const bt=wrap(transform(bc,screw*Math.PI*6));
+        const bt=wrap(transform(bc,screwAngle));
         this.partKind='bolt'; this.partIndex=1+i;
         if(exposedTop>exposedBottom+.001){
           // End the shaft beneath the head. Coplanar shaft/head caps swap paint
           // order as rotation changes floating-point depth, making the top flicker.
           const shaftTop=Math.min(exposedTop,top-4);
           if(shaftTop>exposedBottom+.001){
-            const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+shaftTop)/2],screw*Math.PI*6));
+            const exposed=wrap(transform([bc[0],bc[1],(exposedBottom+shaftTop)/2],screwAngle));
             this.cylinder(exposed,6,shaftTop-exposedBottom,null,true);
           }
           // Rotating slot and head give the thread rotation a visible reference.
-          if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screw*Math.PI*6)),12,4,0);
+          if(exposedTop>=top-.01)this.cylinder(wrap(transform([bc[0],bc[1],top-2],screwAngle)),12,4,0);
         }
-        this.control(this.labels[1+i],bt,[-6,-9,31.2],[1,0,0],[0,1,0],12,18,this.showLabels&&exposedTop>=top-.01,[0,0,31.2]);
+        const driving=boltT>.32&&boltT<1;
+        this.control(this.labels[1+i],bt,[-6,-9,31.2],[1,0,0],[0,1,0],12,18,this.showLabels&&!driving&&exposedTop>=top-.01,[0,0,31.2]);
+        if(a>=.18+i*.06&&a<.18+(i+1)*.06){
+          const [previousX,previousY]=corners[Math.max(0,i-1)];
+          const toolCenter=mix(add(assemblyOrigin,[-previousX,previousY,151]),add(assemblyOrigin,[-cx,cz,151]),smooth(boltT/.32));
+          const engage=smooth((boltT-.44)/.10), withdraw=smooth((boltT-.90)/.10);
+          toolCenter[2]=151+(top+.15-151)*engage*(1-withdraw);
+          const toolAngle=screwAngle;
+          this.partKind='screwdriver';this.partIndex=13;
+          const start=this.faces.length;
+          this.screwdriver(wrap(transform(toolCenter,toolAngle)));
+          const opacity=(i===0?smooth(boltT/.20):1)*(i===3?1-withdraw:1);
+          for(const face of this.faces.slice(start))face.opacity=opacity;
+        }
         const camDepth=38, front=camDepth/2;
         const target=lt([0,sign*(legSide-front),boreHeight]), approachCam=lt([0,sign*(legSide+front+16),boreHeight]);
         const floorCam=floorPoint(-280+i*85,495,18);
         // Pre-fit cams into the loose legs, then carry them rigidly with the legs.
         // Approach each side bore from outside before sliding axially into it.
+        // Travel beside the loose legs at bore height, then approach the side
+        // opening. A low side route clears the other legs without flying over them.
+        const lane=floorPoint(60,495,40),beside=floorPoint(60,-340+i*260+91,40);
         let cc;
-        if(cams<.2)cc=mix(floorCam,[floorCam[0],floorCam[1],110],smooth(cams/.2));
-        else if(cams<.55)cc=mix([floorCam[0],floorCam[1],110],[approachCam[0],approachCam[1],110],smooth((cams-.2)/.35));
-        else if(cams<.8)cc=mix([approachCam[0],approachCam[1],110],approachCam,smooth((cams-.55)/.25));
+        if(cams<.2)cc=mix(floorCam,lane,smooth(cams/.2));
+        else if(cams<.45)cc=mix(lane,beside,smooth((cams-.2)/.25));
+        else if(cams<.8)cc=mix(beside,approachCam,smooth((cams-.45)/.35));
         else cc=mix(approachCam,target,smooth((cams-.8)/.2));
         const legZero=lt([0,0,0]),tilt=Math.PI/2*(1-smooth(cams/.55));
         const ct=p=>{
@@ -257,6 +313,27 @@
         const camRead=this.raw(ct([0,0,1]).map((v,j)=>v-zero[j]))[0]>=0?1:-1;
         this.control(this.labels[9+i],ct,[-camRead*8,18.2,-camRead*14],[0,0,camRead],[camRead,0,0],28,16,this.showLabels&&cams<.8);
         this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,a>=.8,[0,0,front+.3]);
+        if(this.camTool?.index===i&&a>=.8&&a<=.96){
+          const progress=this.camTool.progress;
+          const engage=smooth(progress/.15),withdraw=smooth((progress-.85)/.15);
+          const offset=45*(1-engage+withdraw),c=Math.cos(slot),s=Math.sin(slot);
+          this.partKind='screwdriver';this.partIndex=13;
+          const start=this.faces.length;
+          this.screwdriver(p=>ct([p[0]*c-p[1]*s,p[0]*s+p[1]*c,front+.35+offset+p[2]]));
+          for(const face of this.faces.slice(start)){
+            face.opacity=engage*(1-withdraw);
+            face.camOwner=i;
+          }
+        }
+      }
+      if((a<.18||a>=.42&&a<.96)&&!(this.camTool&&a>=.8&&a<=.96)){
+        this.partKind='screwdriver';this.partIndex=13;
+        const rest=transform(toolRestCenter,-Math.PI/5,Math.PI/2);
+        const start=this.faces.length;
+        this.screwdriver(rest);
+        for(const face of this.faces.slice(start))face.opacity=1-smooth((a-.94)/.02);
+        const side=visible(rest,[0,1,0])?1:-1;
+        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.94,[0,side*11.2,103]);
       }
     }
     drawGroupOutlines() {
@@ -286,41 +363,53 @@
       ctx.strokeStyle=this.colors.white;ctx.lineWidth=4;ctx.stroke();
       ctx.strokeStyle=this.colors.accent;ctx.lineWidth=2;ctx.stroke();ctx.restore();
     }
+    drawMagnifier() {
+      this.magnifier=null;
+      const part=this.hoveredPart??this.focusedPart;
+      if(this.magnifierDismissed||part===null||!(part>=1&&part<=4||part>=9&&part<=13))return;
+      const points=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke&&(f.opacity??1)>.01).flatMap(f=>f.points.map(p=>this.project(p)));
+      if(!points.length)return;
+      const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0]));
+      const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
+      const source=this.hoveredPart!==null&&this.hoveredPoint?this.hoveredPoint:[(left+right)/2,(top+bottom)/2];
+      const radius=Math.min(78,this.width/5,this.height/3),diameter=radius*2;
+      if(radius<24)return;
+      const zoom=Math.min(3,diameter/(Math.max(right-left,bottom-top)+12));
+      if(zoom<=1)return;
+      const center=source;
+      const sourceSize=diameter/zoom,ctx=this.ctx;
+      // Copy pixels once: the lens must not redraw native HTML controls and
+      // accidentally move their single browser-managed hit region.
+      this.lensCanvas??=document.createElement('canvas');
+      if(this.lensCanvas.width!==this.canvas.width)this.lensCanvas.width=this.canvas.width;
+      if(this.lensCanvas.height!==this.canvas.height)this.lensCanvas.height=this.canvas.height;
+      const copy=this.lensCanvas.getContext('2d');
+      copy.clearRect(0,0,this.lensCanvas.width,this.lensCanvas.height);copy.drawImage(this.canvas,0,0);
+      ctx.save();ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);ctx.clip();
+      ctx.fillStyle=this.colors.white;ctx.fillRect(center[0]-radius,center[1]-radius,diameter,diameter);
+      ctx.drawImage(this.lensCanvas,(source[0]-sourceSize/2)*this.dpr,(source[1]-sourceSize/2)*this.dpr,sourceSize*this.dpr,sourceSize*this.dpr,center[0]-radius,center[1]-radius,diameter,diameter);
+      ctx.restore();ctx.save();ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);
+      ctx.strokeStyle=this.colors.accent;ctx.lineWidth=2;ctx.stroke();ctx.restore();
+      this.magnifier={part,center,radius,zoom};
+    }
     draw() {
       if(!this.width || !this.height) return;
       if(!this.faces)this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      // Keep both magnification and framing fixed throughout the whole motion.
-      if(!TableScene.frameBounds){
-        const amount=this.amount, labels=this.labels, buttons=this.camButtons;
-        this.labels=[];this.camButtons=[];
-        const samples=[];let centerX=0;
-        for(let step=0;step<=100;step++){
-          let extent=0,lower=Infinity,upper=-Infinity;
-          this.amount=step/100;this.build();
-          if(step===0){const xs=this.faces.flatMap(f=>f.points.map(p=>(p[0]-p[1])*.86));centerX=(Math.min(...xs)+Math.max(...xs))/2;}
-          for(const f of this.faces)for(const p of f.points){
-            const radius=Math.hypot(p[0],p[1])*Math.SQRT2;
-            extent=Math.max(extent,.86*radius);
-            lower=Math.min(lower,-this.elevation*radius-p[2]*this.verticalScale);
-            upper=Math.max(upper,this.elevation*radius-p[2]*this.verticalScale);
-          }
-          samples.push({extent,lower,upper});
-        }
-        TableScene.frameBounds={centerX,extent:Math.max(...samples.map(v=>v.extent)),lower:Math.min(...samples.map(v=>v.lower)),upper:Math.max(...samples.map(v=>v.upper))};
-        this.amount=amount;this.labels=labels;this.camButtons=buttons;this.build();
-        this.faces=this.faces.filter(f=>!f.normal||this.raw(f.normal)[2]>.001);
-      }
-      const {centerX,extent,lower,upper}=TableScene.frameBounds,padding=28;
-      // The taller drawing area reserves room for the requested 1.5× view;
-      // use its original height as the reference so fitting cannot cancel zoom.
-      this.scale=this.zoom*Math.min((this.width-2*padding)/(2*extent),(this.height/1.5-2*padding)/(upper-lower));
-      this.ox=this.width/2-centerX*this.scale;this.oy=(this.height-(lower+upper)*this.scale)/2;
+      // Fit the visible arrangement proportionally and favor the top of the panel.
+      // This also keeps the active screwdriver inside smaller laptop canvases.
+      const bounds=this.faces.flatMap(f=>f.points.map(p=>this.raw(p)));
+      const left=Math.min(...bounds.map(p=>p[0])),right=Math.max(...bounds.map(p=>p[0]));
+      const top=Math.min(...bounds.map(p=>p[1])),bottom=Math.max(...bounds.map(p=>p[1]));
+      const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
+      this.scale=this.zoom*Math.min(availableWidth/Math.max(1,right-left),availableHeight/Math.max(1,bottom-top));
+      this.ox=padding+(availableWidth-(right-left)*this.scale)/2-left*this.scale;
+      this.oy=padding+(availableHeight-(bottom-top)*this.scale)*.25-top*this.scale;
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);
       for(const f of this.faces)f.depth=depth(f);
-      const owner=f=>f.kind==='cam'&&this.camInsertion[f.partIndex-9]?f.partIndex-4:f.partIndex;
+      const owner=f=>f.camOwner!==undefined?5+f.camOwner:f.kind==='cam'&&this.camInsertion[f.partIndex-9]?f.partIndex-4:f.partIndex;
       const partDepth=new Map();
       for(const f of this.faces){if(!partDepth.has(owner(f)))partDepth.set(owner(f),[]);partDepth.get(owner(f)).push(...f.points.map(p=>this.raw(p)[2]));}
       for(const [part,values]of partDepth)partDepth.set(part,(Math.min(...values)+Math.max(...values))/2);
@@ -329,12 +418,17 @@
         // it last prevents large-face centroid sorting exposing hidden joints.
         if(this.amount>=.18 && (a.kind==='tabletop')!==(b.kind==='tabletop'))return (a.kind==='tabletop'?1:-1)*(this.topInFront?1:-1);
         if(owner(a)!==owner(b))return partDepth.get(owner(a))-partDepth.get(owner(b));
+        if((a.camOwner!==undefined)!==(b.camOwner!==undefined)){
+          const tool=a.camOwner!==undefined?a:b;
+          return (a.camOwner!==undefined?1:-1)*(this.camFacing[tool.camOwner]?1:-1);
+        }
         if(a.partIndex!==b.partIndex){const cam=a.kind==='cam'?a:b;return (a.kind==='cam'?1:-1)*(this.camFacing[cam.partIndex-9]?1:-1);}
         if(Boolean(a.el)!==Boolean(b.el))return a.el?1:-1;
         if(Boolean(a.decal||a.stroke)!==Boolean(b.decal||b.stroke))return a.decal||a.stroke?1:-1;
         return a.depth-b.depth;
       });
       for(const face of this.faces) {
+        ctx.globalAlpha=face.opacity??1;
         if(face.el) {
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
@@ -347,7 +441,8 @@
         if(!face.stroke){ctx.fillStyle=this.colors[face.color];ctx.fill();}
         if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();}
       }
-      this.drawGroupOutlines();this.drawPieceFocus();
+      ctx.globalAlpha=1;
+      this.drawGroupOutlines();this.drawPieceFocus();this.drawMagnifier();
     }
   }
   window.TableScene=TableScene;

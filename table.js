@@ -1,11 +1,11 @@
 (() => {
   const $ = id => document.getElementById(id);
   const key = 'flatpack-lab:table:v5';
-  const fresh = () => ({ step: 0, parts: Array(13).fill(false), completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
+  const fresh = () => ({ step: 0, parts: Array(14).fill(false), completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
   let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0, tourStart=null;
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && saved.parts.length === 13 && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) resumeState = { ...fresh(), ...saved };
+    if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && [13, 14].includes(saved.parts.length) && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) resumeState = { ...fresh(), ...saved, parts: saved.parts.length === 13 ? [...saved.parts, false] : saved.parts };
   } catch { /* A blocked or malformed storage entry should not break the demo. */ }
   const initialState=state; state=resumeState || state;
   if (!Array.isArray(state.camTurns) || state.camTurns.length !== 4 || state.camTurns.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1)) state.camTurns = [0, 0, 0, 0];
@@ -17,13 +17,13 @@
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
   if(resumeState)resumeState=state; state=initialState;
   const steps = [
-    { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, and four round cam locks.', tip: 'Tick each piece in the drawing. The packing list counts every loose piece. Bolts, legs, and cam locks each have their own checkbox group.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams', view: 0, caption: 'The parts, laid out' },
-    { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Thread a bolt into each of the four upward-facing sockets, leaving its head exposed.', tip: 'Watch each bolt turn into its socket. Its exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs', view: 42, caption: 'Tabletop face down · bolts fitted' },
+    { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, four round cam locks, and the included flat-head screwdriver.', tip: 'Check the pieces yourself, or choose Assemble table to check them automatically as they are fitted. Hover or focus small hardware for a closer look.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams · 1 screwdriver', view: 0, caption: 'The parts, laid out' },
+    { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Place each bolt tip in its socket, then use a flat-head screwdriver to thread it in, leaving its head exposed.', tip: 'The screwdriver engages each seated bolt before turning it. The exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs · flat-head screwdriver', view: 42, caption: 'Tabletop face down · bolts fitted' },
     { title: 'Attach the legs.', description: 'Fit a cylindrical cam lock into each loose leg, with its side opening facing the bolt hole. Slide the legs onto the connector bolts, then turn each slotted cam to capture its bolt head.', tip: 'Seat the cams before fitting the legs. Once the legs are in place, turn only the cams with a flat-head screwdriver to lock the joints.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
     { title: 'Check your table.', description: 'Turn the table upright and set it on a level floor. Check that all four feet touch the ground and each joint feels secure.', tip: 'If a joint feels loose, turn the table back over and check the fit before using it.', needs: 'Your assembled table', view: 100, caption: 'Ready for its little corner' }
   ];
-  const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`))];
-  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`))], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {all:$('all-parts-legend'),bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
+  const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
+  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)), groupLegends: {all:$('all-parts-legend'),bolt:$('studs-legend'),leg:$('legs-legend'),cam:$('cams-legend')} });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
   function stop() { if (frame !== null) cancelAnimationFrame(frame); frame = null; tourStart=null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
@@ -32,7 +32,10 @@
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const camViewAngle=5;
   const tourAngle=value=>camViewAngle*smooth((value-65)/5)+180*smooth((value-86)/4)-(camViewAngle+90)*smooth((value-96)/4);
-  const timeline=[[0,0],[42,6500],[56,10500],[80,15000],[83,16500],[86,18000],[90,19800],[93,21300],[96,22800],[100,25300]];
+  // Give each screwdriver pass time to seat, turn, and lift away.
+  const timeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,26100],[83,27600],[86,29100],[90,30900],[93,32400],[96,33900],[100,36400]];
+  const camStarts=[80,83,90,93];
+  const camDrive=progress=>smooth((progress-.15)/.70);
   function mapTimeline(value,inverse=false){
     const x=inverse?1:0,y=1-x;
     for(let i=1;i<timeline.length;i++)if(value<=timeline[i][x]){const a=timeline[i-1],b=timeline[i];return a[y]+(b[y]-a[y])*clamp((value-a[x])/(b[x]-a[x]));}
@@ -64,11 +67,25 @@
     $('legs-assembly').textContent = preview >= 80 ? '4 of 4 positioned' : preview > 56 ? 'Positioning legs…' : 'On the floor';
     $('top-assembly').textContent = preview >= 100 ? 'Upright and ready' : preview >= 18 ? 'Face down on the floor' : preview > 0 ? 'Turning face down…' : 'On the floor';
     $('cams-assembly').textContent = preview < 42 ? 'On the floor' : preview < 56 ? 'Fitting into loose legs…' : preview < 80 ? 'Seated in legs · unlocked' : `${locked} of 4 tightened`;
+    $('screwdriver-assembly').textContent = preview>=18&&preview<42||scene.camTool?'In use':preview>=42?'Ready for next use':'Included tool';
+    $('inventory-screwdriver').dataset.assembly = preview>=18&&preview<42||scene.camTool?'active':'waiting';
     renderManual();
   }
   function setPreview(value) {
     preview = value;
-    if (!state.manual) state.camTurns = [smooth((value-80)/3),smooth((value-83)/3),smooth((value-90)/3),smooth((value-93)/3)];
+    // Fitting a part confirms it automatically; reversing the preview keeps it found.
+    const milestones=[18,24,30,36,42,76.4,77.6,78.8,80,52.4,53.6,54.8,56,18];
+    let inventoryChanged=false;
+    milestones.forEach((milestone,index)=>{
+      if(value>=milestone-1e-8&&!state.parts[index]){state.parts[index]=true;inventoryChanged=true;}
+    });
+    if(inventoryChanged){render();save();}
+    let camTool=null;
+    if (!state.manual) {
+      state.camTurns = camStarts.map(start=>camDrive((value-start)/3));
+      const index=camStarts.findIndex(start=>value>=start&&value<start+3);
+      if(index!==-1)camTool={index,progress:(value-camStarts[index])/3};
+    }
     if(value>=99.999&&(!state.parts.every(Boolean)||!state.completed.every(Boolean))){state.parts.fill(true);state.completed.fill(true);state.step=3;render();save();announce('Table assembled. All parts and steps are complete.');}
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
     let camera=null;
@@ -77,7 +94,7 @@
       else{const settle=smooth(Math.abs(value-tourStart.value)/8);camera=tourAngle(value)+tourStart.offset*(1-settle);}
       setRotation(camera,false);
     }else if(value>=99.999){camera=90;setRotation(camera,false);}
-    scene.setFrame(value / 100, state.camTurns,camera); renderAssemblyLegend(); updatePlay();
+    scene.setFrame(value / 100, state.camTurns,camera,camTool); renderAssemblyLegend(); updatePlay();
     $('view-caption').textContent=value<1?'The parts, laid out':value<18?'Turn the tabletop face down':value<42?'Thread the bolts into the underside':value<56?'Fit the cam locks into the loose legs':value<80?'Lower the legs with their cams onto the bolts':value<86?'Tighten the two front cams':value<90?'Rotate to the other side':value<96?'Tighten the other two cams':value<100?'Turn the finished table upright':'Ready for its little corner';
   }
   function setRotation(degrees,draw=true) {
@@ -92,9 +109,9 @@
     if (preview < 80 || !state.parts.every(Boolean) || state.camTurns[index] >= .999 || jointFrame !== null) return;
     stop(); state.manual = true; state.selectedJoint = index;
     const from=state.camTurns[index], target=Math.min(1,from+.5), started=performance.now();
-    function update(value) { state.camTurns[index]=value; scene.setCamTurns(state.camTurns); renderAssemblyLegend(); }
+    function update(value,progress=null) { state.camTurns[index]=value; scene.setCamTurns(state.camTurns,progress!==null&&progress<1?{index,progress}:null); renderAssemblyLegend(); }
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { update(target); save(); return; }
-    function tick(now) { const t=Math.min(1,(now-started)/400); update(from+(target-from)*t); if(t<1) jointFrame=requestAnimationFrame(tick); else {jointFrame=null;renderManual();save();} }
+    function tick(now) { const t=Math.min(1,(now-started)/900); update(from+(target-from)*camDrive(t),t); if(t<1) jointFrame=requestAnimationFrame(tick); else {jointFrame=null;renderManual();save();} }
     jointFrame=requestAnimationFrame(tick); renderManual();
   }
   function animateTo(target) {
@@ -109,18 +126,18 @@
     const step = steps[state.step], count = state.completed.filter(Boolean).length;
     parts.forEach((part, i) => { part.checked = state.parts[i]; });
     const found = state.parts.filter(Boolean).length;
-    for (const [name, values, expected] of [['top', state.parts.slice(0, 1), 1], ['studs', state.parts.slice(1, 5), 4], ['legs', state.parts.slice(5, 9), 4], ['cams', state.parts.slice(9), 4]]) {
+    for (const [name, values, expected] of [['top', state.parts.slice(0, 1), 1], ['studs', state.parts.slice(1, 5), 4], ['legs', state.parts.slice(5, 9), 4], ['cams', state.parts.slice(9, 13), 4], ['screwdriver', state.parts.slice(13), 1]]) {
       const count = values.filter(Boolean).length;
       $(`${name}-count`).textContent = `${count} of ${expected}`;
       $(`inventory-${name}`).dataset.complete = String(count === expected);
-      const group=name==='top'?$('label-top'):$(`${name}-group`);group.dataset.complete=String(count===expected);
-      if(name!=='top')$(`${name}-legend`).textContent=`${name==='studs'?'Bolts':name==='cams'?'Cams':'Legs'} · ${count} / ${expected} found`;
+      const group=name==='top'||name==='screwdriver'?$(`label-${name}`):$(`${name}-group`);group.dataset.complete=String(count===expected);
+      if(name!=='top'&&name!=='screwdriver')$(`${name}-legend`).textContent=`${name==='studs'?'Bolts':name==='cams'?'Cams':'Legs'} · ${count} / ${expected} found`;
     }
-    $('inventory-summary').textContent = `${found} of 13 pieces found`;
-    $('assemble-legs').disabled = found !== 13;
-    $('manual-assembly').disabled = found !== 13;
-    document.querySelector('.inventory-panel').dataset.ready = String(found === 13);
-    $('inventory-status').textContent = found === 13 ? 'Everything is here. Ready to assemble!' : `${13 - found} ${found === 12 ? 'piece' : 'pieces'} still to find.`;
+    $('inventory-summary').textContent = `${found} of ${parts.length} pieces found`;
+    $('assemble-legs').disabled = false;
+    $('manual-assembly').disabled = false;
+    document.querySelector('.inventory-panel').dataset.ready = String(found === parts.length);
+    $('inventory-status').textContent = found === parts.length ? 'Everything is here. Ready to assemble!' : `${parts.length - found} ${found === parts.length - 1 ? 'piece' : 'pieces'} unchecked. Assembly checks them for you.`;
     $('step-counter').textContent = `STEP ${state.step + 1} OF 4`;
     $('step-title').textContent = step.title; $('step-description').textContent = step.description;
     $('step-tip').textContent = step.tip; $('step-needs').textContent = step.needs; $('view-caption').textContent = step.caption;
@@ -129,13 +146,13 @@
     $('step-complete').checked = state.completed[state.step];
     const ready = state.step === 0 ? state.parts.every(Boolean) : state.completed.slice(0, state.step).every(Boolean);
     $('step-complete').disabled = !ready;
-    $('completion-hint').textContent = !ready ? state.step === 0 ? 'Find and tick all thirteen pieces first.' : 'Complete the earlier steps to check this one off.' : state.completed[state.step] ? 'Done. You can revisit this step any time.' : 'Check this when you’ve finished the real-world step.';
+    $('completion-hint').textContent = !ready ? state.step === 0 ? 'Check the pieces, or assemble to check them automatically.' : 'Complete the earlier steps to check this one off.' : state.completed[state.step] ? 'Done. You can revisit this step any time.' : 'Check this when you’ve finished the real-world step.';
     $('previous').disabled = state.step === 0; $('next').disabled = state.step === 3;
     $('next').textContent = state.step === 3 ? 'Last step' : 'Next step';
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
     $('scene-description').textContent = state.step === 0 ? 'Tick the controls on the pieces. Every piece is laid out separately on the floor.' : 'Drag the slider to see the controls travel with their pieces.';
-    scene.setFound({all:found===13,tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9).every(Boolean)});
+    scene.setFound({all:found===parts.length,tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9,13).every(Boolean),screwdriver:state.parts[13]});
   }
   function go(step) { state.step = step; render(); save(); animateTo(steps[step].view); announce(`Step ${step + 1}: ${steps[step].title}`); }
   parts.forEach((part, i) => part.addEventListener('change', () => { state.parts[i] = part.checked; if (!part.checked) state.completed.fill(false); render(); save(); }));

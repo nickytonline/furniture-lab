@@ -40,7 +40,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   if (native) elements.assembly.requestPaint = () => {painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
   let stored = saved;
   const context = { console, structuredClone, performance:{now:()=>now}, window: null,
-    document: { getElementById: id => elements[id], querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
+    document: { getElementById: id => elements[id], createElement: () => ({width:0,height:0,getContext:()=>({clearRect(){},drawImage(){}})}), querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
     getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
     ResizeObserver: class { observe() {} }, devicePixelRatio: 2,
     localStorage: { getItem() { if (blockedStorage) throw Error('blocked'); return stored; }, setItem(key, value) { if (blockedStorage) throw Error('blocked'); stored = value; } },
@@ -53,18 +53,18 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   vm.runInContext(fs.readFileSync(path.join(root,'table.js'),'utf8'),context);
   function click(id) { assert.equal(elements[id].disabled, false); elements[id].dispatch('click'); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
-  function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`)].forEach(id => check(id)); }
+  function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`), 'part-screwdriver'].forEach(id => check(id)); }
   return { scene, paintMutations, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
-const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`))];
+const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
 
-test('all thirteen loose parts have independently drawn controls at startup',()=>{
+test('all fourteen loose parts have independently drawn controls at startup',()=>{
   const app=boot(); const ids=new Set(app.painted.map(p=>p.id));
-  assert.equal(ids.size,13);
+  assert.equal(ids.size,14);
   for(const id of partIds)assert.equal(app.elements[id].checked,false);
-  assert.equal(app.elements['inventory-summary'].textContent,'0 of 13 pieces found');
-  assert.equal(app.elements['assemble-legs'].disabled,true);
+  assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
+  assert.equal(app.elements['assemble-legs'].disabled,false);
   for(let index=0;index<4;index++){
     const cam=app.scene.faces.find(f=>f.el?.id===`label-cam-${index+1}`),leg=app.scene.faces.find(f=>f.el?.id===`label-leg-${index+1}`);
     const direction=f=>app.scene.project(f.p).map((v,i)=>v-app.scene.project(f.o)[i]);
@@ -97,12 +97,41 @@ test('partial inventory updates exact counts and persists',()=>{
   const restored=boot({saved:app.stored()});assert.equal(restored.elements['part-leg-4'].checked,false);restored.click('resume-progress');assert.equal(restored.elements['part-leg-4'].checked,true);assert.equal(restored.elements['part-leg-1'].checked,false);
 });
 
-test('completion enables existing buttons in place and marks the fixed status ready',()=>{
+test('assembly checks each fitted piece automatically without requiring an inventory check',()=>{
+  const app=boot();
+  assert.equal(app.elements['assemble-legs'].disabled,false);
+  const preview=value=>{app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');};
+  preview(18);assert.equal(app.elements['part-top'].checked,true);assert.equal(app.elements['part-screwdriver'].checked,true);
+  preview(23.9);assert.equal(app.elements['part-stud-1'].checked,false);
+  for(const [i,value] of [24,30,36,42].entries()){
+    preview(value);assert.equal(app.elements[`part-stud-${i+1}`].checked,true);
+    if(i<3)assert.equal(app.elements[`part-stud-${i+2}`].checked,false);
+  }
+  preview(52.4);assert.equal(app.elements['part-cam-1'].checked,true);assert.equal(app.elements['part-cam-2'].checked,false);
+  preview(56);assert.equal(app.elements['cams-count'].textContent,'4 of 4');
+  preview(76.4);assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['part-leg-2'].checked,false);
+  preview(80);assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');
+  preview(0);assert.ok(partIds.every(id=>app.elements[id].checked),'explosion does not lose the inventory');
+  const fresh=boot();fresh.click('manual-assembly');assert.ok(partIds.every(id=>fresh.elements[id].checked));
+  assert.equal(fresh.elements['tighten-selected'].disabled,false);
+});
+
+test('older inventory saves add the included screwdriver without changing the four-cam count',()=>{
+  const app=boot();app.inventory();const saved=JSON.parse(app.stored());saved.parts.pop();
+  const restored=boot({saved:JSON.stringify(saved)});restored.click('resume-progress');
+  assert.equal(restored.elements['inventory-summary'].textContent,'13 of 14 pieces found');
+  assert.equal(restored.elements['cams-count'].textContent,'4 of 4');
+  assert.equal(restored.elements['part-screwdriver'].checked,false);
+  restored.check('part-screwdriver');assert.equal(restored.elements['screwdriver-count'].textContent,'1 of 1');
+  restored.elements['label-screwdriver'].dispatch('focusin');assert.equal(restored.scene.focusedPart,13);
+});
+
+test('completion keeps assembly available and marks the fixed status ready',()=>{
   const app=boot();app.inventory();
   assert.equal(app.elements['assemble-legs'].disabled,false);assert.equal(app.elements['manual-assembly'].disabled,false);
   assert.equal(app.panel.dataset.ready,'true');assert.match(app.elements['inventory-status'].textContent,/Everything is here/);
   assert.equal(app.elements['assemble-legs'].hidden,false);
-  app.check('part-cam-4',false);assert.equal(app.elements['assemble-legs'].disabled,true);assert.equal(app.panel.dataset.ready,'false');
+  app.check('part-cam-4',false);assert.equal(app.elements['assemble-legs'].disabled,false);assert.equal(app.panel.dataset.ready,'false');
   const css=fs.readFileSync(path.join(root,'styles.css'),'utf8');assert.doesNotMatch(css,/line-through|output::after/);assert.match(css,/table-layout: fixed/);
 });
 
@@ -150,8 +179,8 @@ test('fit view keeps all shapes inside the canvas during assembly and a full cam
 
 test('reset/undo restores inventory and manual cam progress',()=>{
   const app=boot();app.inventory();app.click('manual-assembly');app.click('tighten-selected');app.click('tighten-selected');
-  app.click('reset');assert.equal(app.elements['inventory-summary'].textContent,'0 of 13 pieces found');
-  app.click('undo-reset');assert.equal(app.elements['inventory-summary'].textContent,'13 of 13 pieces found');assert.equal(app.elements['joint-status'].textContent,'1 of 4 cam locks tightened');
+  app.click('reset');assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
+  app.click('undo-reset');assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');assert.equal(app.elements['joint-status'].textContent,'1 of 4 cam locks tightened');
 });
 
 test('storage errors and unsupported canvas API keep checklist usable',()=>{
@@ -169,13 +198,13 @@ test('three hardware groups contain native legends and four independent checkbox
 
 test('loose controls stay unobstructed and finished controls stay above their own surfaces',()=>{
   const app=boot();
-  const labels=['label-top',...['stud','leg','cam'].flatMap(k=>[1,2,3,4].map(i=>`label-${k}-${i}`))].map(id=>app.elements[id]);
+  const labels=['label-top',...['stud','leg','cam'].flatMap(k=>[1,2,3,4].map(i=>`label-${k}-${i}`)), 'label-screwdriver'].map(id=>app.elements[id]);
   const scene=new app.context.TableScene(app.elements.assembly,{labels});
   function inside(p,polygon){let result=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){const a=polygon[i],b=polygon[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])result=!result;}return result;}
   for(const amount of [0,1]){
     scene.setAmount(amount);
     const controls=scene.faces.filter(f=>f.el);
-    if(amount===0)assert.equal(controls.length,13);
+    if(amount===0)assert.equal(controls.length,14);
     else assert.equal(controls.filter(f=>f.el.id.startsWith('label-leg-')).length,4);
     for(const control of controls){
       const center=scene.project(control.points[0].map((n,i)=>(n+control.points[2][i])/2));
@@ -194,6 +223,43 @@ test('assembled joints stay below the solid tabletop and cams are recessed',()=>
   assert.ok(scene.faces.slice(firstTop).every(f=>f.kind==='tabletop'));
 });
 
+test('tabletop flips in place above the floor without crossing the loose legs',()=>{
+  const {scene}=boot();
+  const solid=index=>scene.faces.filter(f=>f.partIndex===index&&!f.el&&!f.stroke&&!f.decal);
+  const center=faces=>faces[0].points[0].map((_,i)=>{
+    const values=faces.flatMap(f=>f.points.map(p=>p[i]));
+    return (Math.min(...values)+Math.max(...values))/2;
+  });
+  const dot=(p,n)=>p.reduce((sum,v,i)=>sum+v*n[i],0);
+  scene.build();const start=center(solid(0));
+  const looseLegs=[5,6,7,8].map(index=>JSON.stringify(solid(index)));
+  for(let step=0;step<=72;step++){
+    scene.amount=.18*step/72;scene.build();
+    const top=solid(0),position=center(top),points=top.flatMap(f=>f.points);
+    assert.ok(Math.abs(position[0]-start[0])<1e-8&&Math.abs(position[1]-start[1])<1e-8,'flip keeps the tabletop over its original location');
+    assert.ok(points.every(p=>p[2]>=-1e-8),'board clears the floor throughout its flip');
+    for(let index=5;index<=8;index++){
+      const leg=solid(index),legPoints=leg.flatMap(f=>f.points);
+      assert.equal(JSON.stringify(leg),looseLegs[index-5],'loose legs remain stationary');
+      assert.ok([...top,...leg].some(({normal})=>{
+        const a=points.map(p=>dot(p,normal)),b=legPoints.map(p=>dot(p,normal));
+        return Math.max(...a)<Math.min(...b)||Math.max(...b)<Math.min(...a);
+      }),`tabletop stays separated from leg ${index-4} at flip sample ${step}`);
+    }
+  }
+  scene.amount=.42;scene.build();
+  const sockets=scene.faces.filter(f=>f.kind==='tabletop'&&f.color==='hole');
+  for(let i=0;i<4;i++){
+    const socket=center([sockets[i]]),bolt=center(solid(1+i));
+    assert.ok(Math.hypot(socket[0]-bolt[0],socket[1]-bolt[1])<1e-8,'bolts align with sockets at the fixed tabletop location');
+  }
+  scene.amount=.8;scene.build();
+  for(let i=0;i<4;i++){
+    const socket=center([sockets[i]]),leg=center(solid(5+i));
+    assert.ok(Math.hypot(socket[0]-leg[0],socket[1]-leg[1])<1e-8,'legs assemble over the same sockets');
+  }
+});
+
 
 test('mouse drag and canvas keyboard rotation synchronize the slider without selecting parts',()=>{
   const app=boot(), canvas=app.elements.assembly;
@@ -201,27 +267,34 @@ test('mouse drag and canvas keyboard rotation synchronize the slider without sel
   canvas.dispatch('pointermove',{pointerId:1,clientX:200,clientY:100});
   assert.equal(app.elements['rotation-range'].value,'45');
   canvas.dispatch('pointerup',{pointerId:1});canvas.dispatch('click',{clientX:200,clientY:100});
-  assert.equal(app.elements['inventory-summary'].textContent,'0 of 13 pieces found');
+  assert.equal(app.elements['inventory-summary'].textContent,'0 of 14 pieces found');
   canvas.dispatch('keydown',{key:'ArrowRight',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'50');
   canvas.dispatch('keydown',{key:'ArrowLeft',shiftKey:true,preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'35');
   canvas.dispatch('keydown',{key:'Home',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'0');
 });
 
-test('camera magnification and projection stay constant through assembly, explosion, and rotation',()=>{
-  const app=boot(),scene=app.scene;
-  const scale=scene.scale,elevation=scene.elevation,origin=[scene.ox,scene.oy];
-  app.click('zoom-view');assert.equal(scene.zoom,1);assert.ok(Math.abs(scene.scale*1.5-scale)<1e-10,'default pieces are exactly 1.5 times the fit size');
+test('camera fits the current arrangement proportionally and keeps spare space below the pieces',()=>{
+  const app=boot(),scene=app.scene,scale=scene.scale,elevation=scene.elevation;
+  assert.equal(scene.zoom,1,'default view fits every piece');
+  app.click('zoom-view');assert.equal(scene.zoom,1.5);assert.ok(Math.abs(scene.scale-scale*1.5)<1e-10);
   app.click('zoom-view');assert.equal(scene.scale,scale);
-  for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.95,.8,.7,.55,.42,.2,0]){scene.setAmount(amount);for(const angle of [0,30,90,135,180,270]){scene.setRotation(angle);assert.equal(scene.scale,scale);assert.equal(scene.elevation,elevation);assert.deepEqual([scene.ox,scene.oy],origin);}}
+  for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.8,.42,0])for(const angle of [0,30,90,135,180,270]){
+    scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.elevation,elevation);
+    const points=scene.faces.flatMap(f=>f.points.map(p=>scene.project(p)));
+    const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
+    assert.ok(top<=scene.height-bottom+1e-8,'extra space is below the parts');
+    const width=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
+    assert.ok(Math.abs(width-(scene.width-56))<1e-8||Math.abs(bottom-top-(scene.height-56))<1e-8,'arrangement fills an available dimension');
+  }
 });
 
-test('whole-piece picking finds visible surfaces of all thirteen floor parts',()=>{
+test('whole-piece picking finds visible surfaces of all fourteen floor parts',()=>{
   const app=boot(),scene=new app.context.TableScene(app.elements.assembly), found=new Set();
   for(const f of scene.faces){if(f.stroke||f.partIndex===undefined)continue;
     const p=f.points.reduce((a,b)=>a.map((v,i)=>v+b[i]/f.points.length),[0,0,0]);const [clientX,clientY]=scene.project(p);
     const hit=scene.pick({clientX,clientY});if(hit)found.add(hit.partIndex);
   }
-  assert.equal(found.size,13);
+  assert.equal(found.size,14);
 });
 
 test('bolts remain exposed after threading and shorten only as legs cover them',()=>{
@@ -306,16 +379,126 @@ test('rotating bolt heads have one top surface without an overlapping shaft cap'
   }
 });
 
+test('screws enter their holes before turning and one screwdriver stays engaged while driving',()=>{
+  const {scene}=boot(),previous=new Map(),seated=new Set(),driven=new Set();
+  let previousBlade=null;
+  const center=points=>points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i]/points.length,0));
+  for(let step=180;step<=420;step++){
+    scene.amount=step/1000;scene.build();
+    const sockets=scene.faces.filter(f=>f.kind==='tabletop'&&f.color==='hole').map(f=>center(f.points));
+    const blades=scene.faces.filter(f=>f.kind==='screwdriver'&&f.points.length===4&&Math.abs(Math.hypot(...f.points[1].map((v,i)=>v-f.points[0][i]))-2)<1e-8&&Math.abs(Math.hypot(...f.points[2].map((v,i)=>v-f.points[1][i]))-10)<1e-8);
+    assert.ok(blades.length<=1,'a single screwdriver moves between the screws');
+    let turning=0;
+    for(let i=0;i<4;i++){
+      const slot=scene.faces.find(f=>f.partIndex===1+i&&f.color==='ink'&&f.stroke&&f.weight===3);
+      const head=center(slot.points),direction=slot.points[0].map((v,j)=>v-slot.points[1][j]);
+      const angle=Math.atan2(direction[1],direction[0]),tipHeight=head[2]-.15-62;
+      const changed=previous.has(i)&&Math.abs(angle-previous.get(i))>1e-8;
+      if(step===420)assert.ok(Math.abs(tipHeight-9)<1e-8,'finished screw is seated 11 mm into the 20 mm tabletop');
+      if(changed){
+        turning++;driven.add(i);
+        assert.ok(seated.has(i),'tip is already inside its hole before the first turn');
+        assert.ok(tipHeight<20,'rotating screw remains inside the wood');
+        assert.ok(Math.hypot(head[0]-sockets[i][0],head[1]-sockets[i][1])<1e-8,'rotating screw stays aligned with its hole');
+        assert.equal(blades.length,1,'every turning screw has a screwdriver');
+        const blade=blades[0],tip=center(blade.points);
+        assert.ok(Math.hypot(...tip.map((v,j)=>v-head[j]))<1e-8,'blade stays in the head slot as the screw descends');
+        const bladeDirection=blade.points[3].map((v,j)=>v-blade.points[0][j]);
+        assert.ok(Math.abs(bladeDirection[0]*direction[1]-bladeDirection[1]*direction[0])<1e-8,'blade rotates with the slot');
+      }else if(tipHeight<20&&Math.hypot(head[0]-sockets[i][0],head[1]-sockets[i][1])<1e-8)seated.add(i);
+      previous.set(i,angle);
+    }
+    assert.ok(turning<=1,'only the screw under the tool turns');
+    if(blades.length&&step<420){
+      const bladeDirection=blades[0].points[3].map((v,i)=>v-blades[0].points[0][i]);
+      if(previousBlade&&turning===0)assert.ok(Math.hypot(...bladeDirection.map((v,i)=>v-previousBlade[i]))<1e-8,'screwdriver does not spin while traveling or withdrawing');
+      previousBlade=bladeDirection;
+    }
+    if(step===420)assert.equal(blades.length,1,'included tool returns to the floor after the last screw');
+  }
+  assert.equal(driven.size,4,'the screwdriver drives all four screws');
+  scene.amount=.8;scene.build();
+  for(let i=0;i<4;i++){
+    const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal);
+    assert.ok(Math.abs(center(cap.points)[2]-69)<1e-8,'cam bore meets the center of the deeper screw head');
+  }
+});
+
+test('screwdriver seats in each cam slot before automatic and manual turns, then withdraws',()=>{
+  const check=(scene,index,engaged)=>{
+    assert.equal(scene.camTool.index,index);
+    scene.build();
+    const blade=scene.faces.find(f=>f.kind==='screwdriver');
+    const slot=scene.faces.find(f=>f.partIndex===9+index&&f.stroke&&f.weight===2.8);
+    const center=points=>points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i]/points.length,0));
+    const tip=center(blade.points),head=center(slot.points),distance=Math.hypot(...tip.map((v,i)=>v-head[i]));
+    if(engaged){
+      assert.ok(distance<1e-8,'blade stays in the cam slot throughout rotation');
+      const a=blade.points[3].map((v,i)=>v-blade.points[0][i]),b=slot.points[0].map((v,i)=>v-slot.points[1][i]);
+      assert.ok(Math.hypot(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0])<1e-8,'blade turns with the cam slot');
+    }else assert.ok(distance>1,'tool approaches and withdraws outside the cam');
+    scene.draw();
+    for(const f of scene.faces)for(const p of f.points){
+      const [x,y]=scene.project(p);
+      assert.ok(x>=23&&x<=scene.width-23&&y>=23&&y<=scene.height-23,'tool fits within the camera framing');
+    }
+  };
+  const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
+  for(const [index,start] of [26100,27600,30900,32400].entries()){
+    for(const offset of [75,300,750,1200,1425]){
+      app.tick(start+offset);check(app.scene,index,offset>=300&&offset<=1200);
+      if(offset===75)assert.equal(app.scene.camTurns[index],0,'cam waits for the blade');
+      if(offset===1425)assert.equal(app.scene.camTurns[index],1,'cam stops before the blade withdraws');
+    }
+  }
+  app.tick(33900);assert.equal(app.scene.camTool,null);assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool disappears after the final cam');
+  const manual=boot({reducedMotion:false});manual.inventory();manual.click('manual-assembly');manual.tick(26100);
+  manual.joints[2].dispatch('click');manual.click('tighten-selected');
+  manual.tick(26150);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],0);
+  manual.tick(26550);check(manual.scene,2,true);assert.ok(Math.abs(manual.scene.camTurns[2]-.25)<1e-8);
+  manual.tick(26950);check(manual.scene,2,false);assert.equal(manual.scene.camTurns[2],.5);
+  manual.tick(27000);assert.equal(manual.scene.camTool,null);
+});
+
+test('hardware magnifier follows hover and keyboard focus without duplicating native controls',()=>{
+  const app=boot(),scene=app.scene,canvas=app.elements.assembly;
+  for(const [label,part] of [['label-stud-1',1],['label-cam-1',9],['label-screwdriver',13]]){
+    app.painted.length=0;app.elements[label].dispatch('focusin');
+    assert.equal(scene.magnifier.part,part);assert.ok(scene.magnifier.zoom>1);
+    assert.equal(app.painted.filter(p=>p.id===label).length,1,'lens copies pixels without moving the real control hit region');
+    const {center}=scene.magnifier;
+    const points=scene.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>scene.project(p)));
+    assert.ok(center[0]>=Math.min(...points.map(p=>p[0]))&&center[0]<=Math.max(...points.map(p=>p[0]))&&center[1]>=Math.min(...points.map(p=>p[1]))&&center[1]<=Math.max(...points.map(p=>p[1])),'keyboard lens is centered on the hardware itself');
+    app.elements[label].dispatch('focusout');assert.equal(scene.magnifier,null);
+  }
+  let location;
+  for(const face of scene.faces.filter(f=>f.partIndex===13&&!f.el&&!f.stroke)){
+    const center=face.points.reduce((a,p)=>a.map((v,i)=>v+p[i]/face.points.length),[0,0,0]);
+    const [clientX,clientY]=scene.project(center);
+    if(scene.pick({clientX,clientY})?.partIndex===13){location={clientX,clientY};break;}
+  }
+  assert.ok(location);canvas.dispatch('pointermove',location);assert.equal(scene.magnifier.part,13);
+  assert.ok(Math.hypot(scene.magnifier.center[0]-location.clientX,scene.magnifier.center[1]-location.clientY)<1e-8,'hover lens is directly under the pointer');
+  canvas.dispatch('pointerdown',{button:0,pointerId:1,...location});canvas.dispatch('pointerup',{pointerId:1,...location});canvas.dispatch('click',location);
+  assert.equal(app.elements['part-screwdriver'].checked,true,'clicking through the lens checks off the tool');
+  canvas.dispatch('keydown',{key:'Escape'});assert.equal(scene.magnifier,null);
+  canvas.dispatch('pointerleave');assert.equal(scene.magnifier,null);
+  app.elements['label-leg-1'].dispatch('focusin');assert.equal(scene.magnifier,null,'large wood pieces do not open a hardware lens');
+});
+
 test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');
-  app.tick(16500);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
-  app.tick(18000);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
-  app.tick(18900);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
-  app.tick(19800);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
-  app.tick(21300);assert.equal(app.scene.camTurns[2],1);
-  app.tick(22800);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
-  app.tick(24050);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
-  app.tick(25300);assert.equal(app.elements['rotation-range'].value,'90');assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
+  app.tick(2800);assert.equal(app.scene.amount,.18,'tabletop finishes flipping before the slower screwdriver sequence');
+  app.tick(10200);assert.equal(app.scene.amount,.30,'slower screw fitting leaves time to turn the deeper screws');
+  app.tick(17600);assert.equal(app.scene.amount,.42,'all screws are fitted after the extended sequence');
+  app.tick(27600);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
+  app.tick(29100);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
+  app.tick(30000);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(30900);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
+  app.tick(32400);assert.equal(app.scene.camTurns[2],1);
+  app.tick(33900);assert.equal(app.scene.camTurns[3],1);assert.ok(app.scene.faces.filter(f=>f.kind==='tabletop').every(f=>f.points.every(p=>p[2]<21)));
+  app.tick(35150);assert.ok(app.scene.amount>.96&&app.scene.amount<1);
+  app.tick(36400);assert.equal(app.elements['rotation-range'].value,'90');assert.equal(app.scene.amount,1);assert.equal(app.elements['assembly-range'].value,'100');
   assert.deepEqual(app.paintMutations,[]);
 });
 
@@ -339,15 +522,16 @@ test('cams pre-fit into loose legs, move with them, and stay visible for tighten
  scene.build();const looseLegs=JSON.stringify(scene.faces.filter(f=>f.kind==='leg'&&!f.decal).map(f=>f.points));
  for(let step=420;step<=800;step+=2){
    scene.setAmount(step/1000);scene.build();
+   if(step<=560)assert.ok(scene.faces.filter(f=>f.kind==='cam').every(f=>f.points.every(p=>p[2]<=64+1e-8)),'cams approach beside the legs without hovering above them');
    const frames=[0,1,2,3].map(legFrame);
    for(const f of scene.faces.filter(f=>f.kind==='cam'&&!f.el))for(const p of f.points)for(let i=0;i<4;i++){
      const [x,y,z]=frames[i](p);
-     if(step<=560&&Math.abs(x)<31.99&&Math.abs(y)<31.99&&Math.abs(z)<199.99){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(x,z-145)<=18.6,'cam enters only its own round bore');}
+     if(step<=560&&Math.abs(x)<31.99&&Math.abs(y)<31.99&&Math.abs(z)<199.99){assert.equal(f.partIndex,9+i);assert.ok(Math.hypot(x,z-151)<=18.6,'cam enters only its own round bore');}
    }
    if(step===560)assert.equal(JSON.stringify(scene.faces.filter(f=>f.kind==='leg'&&!f.decal).map(f=>f.points)),looseLegs,'all cams are seated before any leg moves');
    if(step>=560)for(let i=0;i<4;i++){
      const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal),[x,y,z]=frames[i](center(cap));
-     assert.ok(Math.abs(x)<1e-8&&Math.abs(Math.abs(y)-32.15)<1e-8&&Math.abs(z-145)<1e-8,'seated cam stays fixed in its leg');
+     assert.ok(Math.abs(x)<1e-8&&Math.abs(Math.abs(y)-32.15)<1e-8&&Math.abs(z-151)<1e-8,'seated cam stays fixed in its leg');
    }
  }
  scene.setAmount(.82);
