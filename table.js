@@ -20,7 +20,7 @@
   const steps = [
     { title: 'Check the parts.', description: 'Match the pieces to the parts list.', tip: 'Use a soft surface to protect the tabletop.', needs: '1 tabletop · 4 screws · 4 legs · 4 cam locks · 1 screwdriver', view: 0, caption: 'Parts' },
     { title: 'Fit the screws.', description: 'Turn the tabletop face down. Screw B1–B4 into the four holes.', tip: 'Leave the screw heads exposed for the cam locks.', needs: '1 tabletop · 4 screws · 1 screwdriver', view: 42, caption: 'Fit the screws' },
-    { title: 'Attach the legs.', description: 'Insert cam locks D1–D4 into the legs. Fit each leg over its screw.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 80, caption: 'Fit the legs' },
+    { title: 'Attach the legs.', description: 'Insert cam locks D1–D4 into legs L1–L4. Fit each leg over its screw.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 80, caption: 'Fit the legs' },
     { title: 'Tighten the legs.', description: 'Use the screwdriver to tighten all four cam locks. Then turn the table upright.', tip: 'Turn each cam clockwise to secure its leg.', needs: '4 cam locks · 1 screwdriver', view: 80, caption: 'Tighten the legs' }
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
