@@ -146,6 +146,10 @@
     const finding=state.step===0,selected=checkedParts();
     parts.forEach((part, i) => { part.checked=selected[i];part.disabled=false;part.required=finding; });
     const found = selected.filter(Boolean).length;
+    $('check-all').checked=found===parts.length;
+    $('check-all').indeterminate=found>0&&found<parts.length;
+    const allLabel=found===parts.length?'Uncheck all':'Check all';
+    $('check-all-label').textContent=allLabel;$('check-all-toggle').title=allLabel;
     for (const [name, values, expected] of [['top', selected.slice(0, 1), 1], ['studs', selected.slice(1, 5), 4], ['legs', selected.slice(5, 9), 4], ['cams', selected.slice(9, 13), 4], ['screwdriver', selected.slice(13), 1]]) {
       const count = values.filter(Boolean).length;
       $(`${name}-count`).textContent = `${count} of ${expected}`;
@@ -191,15 +195,23 @@
       stepTransition.finished.then(finish,()=>{});
     }else{update();finish();}
   }
-  parts.forEach((part, i) => part.addEventListener('change', () => {
-    checkedParts()[i]=part.checked;
+  function updateChecks() {
     if(state.step===0){
       state.bypassInventory=false;
       if(!partsForm.checkValidity())state.completed.fill(false);
       else state.completed[0]=true;
     }
     render();save();
+  }
+  parts.forEach((part, i) => part.addEventListener('change', () => {
+    checkedParts()[i]=part.checked;updateChecks();
   }));
+  $('check-all').addEventListener('change',event=>{
+    const checked=event.target.checked;
+    checkedParts().fill(checked);
+    parts.forEach(part=>{part.checked=checked;});
+    updateChecks();announce(checked?'All 14 pieces checked.':'All pieces unchecked.');
+  });
   partsForm.addEventListener('submit',event=>{event.preventDefault();if(state.step<3)go(state.step+1);});
   document.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => go(Number(button.dataset.step))));
   $('previous').addEventListener('click', () => go(Math.max(0, state.step - 1)));

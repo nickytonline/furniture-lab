@@ -212,7 +212,10 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .drawing-toolbar { padding: 6px 12px; gap: 4px 12px; flex-wrap: wrap; }
 .drawing-toolbar > span { flex: 1 1 180px; }
 .drawing-options { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 8px 16px; padding: 0 12px 10px; font-size: 12px; color: var(--color-muted); }
-.drawing-options .toggle { white-space: nowrap; min-height: 30px; }
+.drawing-options .toggle { white-space: nowrap; min-height: 30px; cursor: pointer; }
+.drawing-option-icon { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.all-checked-mark, .some-checked-mark { display: none; }
+#check-all:checked + svg .all-checked-mark, #check-all:indeterminate + svg .some-checked-mark { display: initial; }
 .drawing-panel > .scene-description, .preview-note { position: absolute; width: 1px; height: 1px; padding: 0; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 .parts-key { padding: 4px 12px; min-height: 26px; }
 .assembly-controls { flex-wrap: nowrap; gap: 12px; margin: 0 12px; padding-top: 8px; }
@@ -273,6 +276,13 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
   .guide .step-content { overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
 }
 @container drawing (max-width: 580px) {
+  .drawing-options { gap: 8px; }
+  .drawing-options .toggle { position: relative; justify-content: center; min-width: 44px; min-height: 44px; padding: 8px; border: 1px solid var(--color-rule); }
+  .drawing-option-icon { display: block; }
+  /* Keep the real checkbox and its label in the accessibility tree. */
+  .drawing-options input, .drawing-option-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .drawing-options .toggle:has(input:checked), .drawing-options .toggle:has(input:indeterminate) { color: var(--color-accent); background: var(--color-tint); border-color: var(--color-accent); }
+  .drawing-options .toggle:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   .orbit-controls { grid-template-columns: auto minmax(60px, 1fr) auto auto; }
   .orbit-controls label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #rotate-left { grid-column: 1; grid-row: 1; }

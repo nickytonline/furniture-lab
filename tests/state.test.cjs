@@ -135,6 +135,46 @@ test('partial inventory updates exact counts and persists',()=>{
   const restored=boot({saved:app.stored()});assert.equal(restored.elements['part-leg-4'].checked,false);restored.click('resume-progress');assert.equal(restored.elements['part-leg-4'].checked,true);assert.equal(restored.elements['part-leg-1'].checked,false);
 });
 
+test('bulk checkbox tracks empty, partial, and complete inventory without advancing steps',()=>{
+  const app=boot(),all=app.elements['check-all'];
+  assert.equal(all.checked,false);assert.equal(all.indeterminate,false);assert.equal(app.elements['check-all-label'].textContent,'Check all');
+  app.check('part-leg-1');assert.equal(all.checked,false);assert.equal(all.indeterminate,true);
+  app.check('check-all');assert.ok(partIds.every(id=>app.elements[id].checked));
+  assert.equal(all.checked,true);assert.equal(all.indeterminate,false);assert.equal(app.elements['check-all-label'].textContent,'Uncheck all');
+  assert.equal(app.elements['check-all-toggle'].title,'Uncheck all');assert.equal(app.elements['parts-form'].checkValidity(),true);
+  assert.equal(app.elements.next.disabled,false);assert.equal(app.history.state.flatpackStep,0);assert.equal(app.scene.amount,0,'bulk checking waits for Next');
+  app.check('part-screwdriver',false);assert.equal(all.indeterminate,true);assert.equal(all.checked,false);assert.equal(app.elements.next.disabled,true);
+  app.check('check-all',false);assert.ok(partIds.every(id=>!app.elements[id].checked));assert.equal(all.indeterminate,false);assert.equal(app.elements.progress.value,0);
+  app.check('check-all');app.click('next');assert.equal(all.checked,false);assert.equal(all.indeterminate,false,'assembly starts with a fresh optional checklist');
+});
+
+test('bulk assembly checks are explicit and do not change verification, motion, or tightening',()=>{
+  const app=boot({reducedMotion:false});app.check('check-all');app.click('play');
+  assert.equal(app.elements['check-all'].checked,false);
+  app.check('check-all');app.tick(2800);assert.equal(app.scene.amount,.18,'bulk checks do not pause assembly');
+  assert.ok(partIds.every(id=>app.elements[id].checked));
+  app.check('check-all',false);app.tick(17600);assert.equal(app.scene.amount,.42);assert.ok(partIds.every(id=>!app.elements[id].checked));
+  app.tick(43900);assert.equal(app.elements.progress.value,4);assert.ok(app.scene.camTurns.every(value=>value===1));
+  app.check('check-all');app.check('part-leg-1',false);assert.equal(app.elements['check-all'].indeterminate,true);
+  const saved=app.stored();assert.ok(JSON.parse(saved).parts.every(Boolean),'verified inventory is unaffected');
+  const restored=boot({saved});restored.click('resume-progress');assert.equal(restored.elements['check-all'].indeterminate,true);assert.equal(restored.elements['part-leg-1'].checked,false);
+  restored.check('check-all',false);assert.equal(restored.elements.progress.value,4);assert.ok(restored.scene.camTurns.every(value=>value===1));
+  restored.click('reset');restored.click('undo-reset');assert.equal(restored.elements['check-all'].checked,false);assert.equal(restored.elements['check-all'].indeterminate,false);
+  app.history.back();assert.equal(app.history.state.flatpackStep,0);assert.equal(app.elements['check-all'].checked,true,'Back restores the inventory bulk state');
+  app.history.forward();assert.equal(app.elements['check-all'].indeterminate,true,'Forward restores optional assembly checks');
+});
+
+test('drawing options keep native checkbox labels in the requested order with decorative icons',()=>{
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  const options=html.match(/<div class="drawing-options"[^>]*>([\s\S]*?)<\/div>/)[1];
+  const labels=[...options.matchAll(/<label[^>]*>([\s\S]*?)<\/label>/g)].map(match=>match[1]);
+  assert.deepEqual(labels.map(label=>label.match(/<input type="checkbox" id="([^"]+)"/)[1]),['magnify-view','show-labels','check-all']);
+  for(const [i,name] of ['Magnifier','Part labels','Check all'].entries()){
+    assert.match(labels[i],new RegExp(`<span class="drawing-option-label"[^>]*>${name}</span>`),'each icon retains a real text label');
+    assert.match(labels[i],/<svg[^>]*aria-hidden="true"[^>]*focusable="false"/,'decorative icons do not duplicate accessible names or tab stops');
+  }
+});
+
 test('required parts block later steps and scrubbing until Next or explicit automatic assembly',()=>{
   const app=boot(),form=app.elements['parts-form'];
   assert.equal(form.checkValidity(),false);assert.equal(app.elements.next.disabled,true);
