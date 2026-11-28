@@ -380,18 +380,21 @@
       const polygons=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).map(f=>f.points.map(p=>this.project(p)));
       const points=polygons.flat();
       if(points.length<3)return;
-      const padding=width+2,left=Math.floor(Math.min(...points.map(p=>p[0]))-padding),top=Math.floor(Math.min(...points.map(p=>p[1]))-padding);
+      const gap=2,padding=gap+width+2,left=Math.floor(Math.min(...points.map(p=>p[0]))-padding),top=Math.floor(Math.min(...points.map(p=>p[1]))-padding);
       const w=Math.ceil((Math.max(...points.map(p=>p[0]))+padding-left)*this.dpr),h=Math.ceil((Math.max(...points.map(p=>p[1]))+padding-top)*this.dpr);
       this.outlineMask??=document.createElement('canvas');this.outlineRing=document.createElement('canvas');
       for(const canvas of [this.outlineMask,this.outlineRing]){canvas.width=w;canvas.height=h;}
       const mask=this.outlineMask.getContext('2d'),ring=this.outlineRing.getContext('2d');
       mask.setTransform(this.dpr,0,0,this.dpr,-left*this.dpr,-top*this.dpr);mask.fillStyle='#fff';
       for(const polygon of polygons){mask.beginPath();polygon.forEach((p,i)=>i?mask.lineTo(...p):mask.moveTo(...p));mask.closePath();mask.fill();}
-      // Expand the exact silhouette, then remove its interior. This follows
-      // narrow shafts, wide heads, and concave openings without bridging gaps.
-      const radius=width*this.dpr;
-      for(let i=0;i<16;i++){const angle=i*Math.PI/8;ring.drawImage(this.outlineMask,Math.cos(angle)*radius,Math.sin(angle)*radius);}
-      ring.globalCompositeOperation='destination-out';ring.drawImage(this.outlineMask,0,0);
+      // Subtract a smaller expansion to leave a 2 CSS-pixel gap around the
+      // exact silhouette, keeping the ring width constant at every zoom/DPR.
+      const expand=radius=>{
+        ring.drawImage(this.outlineMask,0,0);
+        for(let i=0;i<16;i++){const angle=i*Math.PI/8;ring.drawImage(this.outlineMask,Math.cos(angle)*radius*this.dpr,Math.sin(angle)*radius*this.dpr);}
+      };
+      expand(gap+width);
+      ring.globalCompositeOperation='destination-out';expand(gap);
       ring.globalCompositeOperation='source-in';ring.fillStyle=color==='success'?this.colors['found-outline']:this.colors[color];ring.fillRect(0,0,w,h);
       const bounds=[left,top,w/this.dpr,h/this.dpr];
       this.outlineCache.set(key,{image:this.outlineRing,bounds});
