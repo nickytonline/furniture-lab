@@ -9,7 +9,7 @@
   // Start at the top/back corner in the assembly view, then fit the near leg
   // of that pair. Keep each leg, screw, and cam assigned to the same joint.
   const corners = [[170, -120], [-170, -120], [170, 120], [-170, 120]];
-  const boltLength=62, boltInsertion=16, threadPitch=5;
+  const boltLength=62, boltInsertion=19, threadPitch=4.5;
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   const assemblyOrigin = floorPoint(-230, -200, 0);
