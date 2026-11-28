@@ -109,6 +109,10 @@
         if(this.native&&this.labels.length)this.canvas.requestPaint();else this.draw();
       });
     }
+    afterNextPaint() {
+      if(!this.width||!this.height)return Promise.resolve();
+      return new Promise(resolve=>(this.paintWaiters??=[]).push(resolve));
+    }
     requestDraw() {
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
@@ -574,6 +578,7 @@
       }
       ctx.globalAlpha=1;
       this.drawPieceHover();this.drawPieceFocus();this.drawMagnifier();
+      for(const resolve of this.paintWaiters?.splice(0)??[])resolve();
     }
   }
   window.TableScene=TableScene;

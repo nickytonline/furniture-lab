@@ -43,7 +43,8 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     return target[name] || (() => {});
   } });
   elements.assembly.getContext = () => ctx;
-  if (native) elements.assembly.requestPaint = () => {painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
+  const flushPaint=()=>{painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
+  if (native) elements.assembly.requestPaint = () => {if(!elements.assembly.deferPaint)flushPaint();};
   let stored = saved;
   function bitmapCanvas() {
     let width=0,height=0,current=[];const paths=[];
@@ -70,7 +71,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
   function click(id) { assert.equal(elements[id].disabled, false);elements[id].dispatch('click');if(id==='next'&&elements['parts-form'].reportValidity())elements['parts-form'].dispatch('submit',{preventDefault(){}}); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
   function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`), 'part-screwdriver'].forEach(id => check(id)); }
-  return { scene, paintMutations, history, historyEntries, transitions, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
+  return { scene, flushPaint, paintMutations, history, historyEntries, transitions, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
@@ -178,6 +179,21 @@ test('Next clears checks through the crossfade while history restores verified i
   assert.equal(app.historyEntries.length,2,'Back does not push an extra entry');
   app.history.forward();app.transitions[2].update();app.transitions[2].finish();await Promise.resolve();
   assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
+});
+
+test('step-two transition waits for the unchecked native canvas before fading and starting assembly',async()=>{
+  const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();app.click('next');
+  const transition=app.transitions[0];assert.ok(partIds.every(id=>app.elements[id].checked),'old transition snapshot retains green checks');
+  app.elements.assembly.deferPaint=true;const before=app.draws();let painted=false;
+  const updated=transition.update().then(()=>{painted=true;});await Promise.resolve();
+  assert.ok(partIds.every(id=>!app.elements[id].checked),'new form state is unchecked');
+  assert.equal(app.draws(),before,'native rendering has not painted the new snapshot yet');
+  assert.equal(painted,false,'view transition cannot capture a stale checked canvas');
+  app.flushPaint();await updated;assert.equal(painted,true);assert.ok(!app.scene.found.parts.some(Boolean));
+  app.tick(100);assert.equal(app.scene.amount,0,'screw fitting waits for the checked-to-unchecked fade');
+  app.elements.assembly.deferPaint=false;transition.finish();await Promise.resolve();app.tick(17700);
+  assert.equal(app.scene.amount,.42);assert.ok(partIds.every(id=>!app.elements[id].checked));
+  assert.deepEqual(app.paintMutations,[],'snapshot DOM remains stable during paint');
 });
 
 test('reduced motion skips view transitions and incomplete inventory blocks history Forward',()=>{

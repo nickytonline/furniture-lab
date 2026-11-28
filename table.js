@@ -173,16 +173,20 @@
     if(step>0&&state.step===0&&!partsForm.reportValidity())return;
     if(!canGo(step))return;
     stop();automated=false;const version=navigationVersion;
-    const update=()=>{
+    const update=(waitForPaint=false)=>{
       if(version!==navigationVersion)return;
       if(!canGo(step)){navigationVersion++;return;}
+      // The transition must capture the newly unchecked canvas, not its last
+      // checked native snapshot. Assembly still waits for the fade to finish.
+      const painted=waitForPaint?scene.afterNextPaint():undefined;
       state.step=step;if(step<2)state.manual=false;render();save();
       if(historyMode)writeStepHistory(historyMode);
       $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${steps[step].title}`);
+      return painted;
     };
     const finish=()=>{if(version===navigationVersion){stepTransition=null;const target=stepView(step);if(preview!==target)animateTo(target);else renderAssemblyLegend();}};
     if(transition&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      stepTransition=document.startViewTransition(update);
+      stepTransition=document.startViewTransition(()=>update(true));
       stepTransition.ready.catch(()=>{});
       stepTransition.finished.then(finish,()=>{});
     }else{update();finish();}
