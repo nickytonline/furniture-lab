@@ -26,6 +26,8 @@
       this.hoveredPart=null;
       this.hoveredPoint=null;
       this.magnifierDismissed=false;
+      this.magnifierEnabled=false;
+      this.hoverFrame=null;
       this.native = typeof this.ctx.drawElementImage === 'function' && typeof canvas.requestPaint === 'function';
       canvas.dataset.native=String(this.native);
       const style = getComputedStyle(document.documentElement);
@@ -55,12 +57,13 @@
         canvas.style.cursor=face?'pointer':'default';
         const part=face?.partIndex??null;
         const changed=part!==this.hoveredPart,rect=canvas.getBoundingClientRect();
-        this.hoveredPoint=part===null?null:[event.clientX-rect.left,event.clientY-rect.top];
+        const point=[event.clientX-rect.left,event.clientY-rect.top];
+        this.hoveredPoint=event.buttons||event.pointerType==='touch'?null:point;
         if(changed)this.magnifierDismissed=false;
         this.hoveredPart=part;
-        if(changed||part!==null)this.requestDraw();
+        if(this.magnifierEnabled)this.queueHoverDraw();
       });
-      canvas.addEventListener('pointerleave',()=>{this.hoveredPart=null;this.hoveredPoint=null;this.requestDraw();});
+      canvas.addEventListener('pointerleave',()=>{this.hoveredPart=null;this.hoveredPoint=null;this.queueHoverDraw();});
       canvas.addEventListener('keydown',event=>{if(event.key==='Escape'){this.magnifierDismissed=true;this.requestDraw();}});
       this.observer = new ResizeObserver(() => this.resize()); this.observer.observe(canvas); this.resize();
     }
@@ -87,6 +90,14 @@
     setFound(groups) { this.found=groups; this.requestDraw(); }
     setRotation(degrees) { this.yaw = degrees * Math.PI / 180; this.requestDraw(); }
     setCamTurns(turns, camTool=null) { this.camTurns = turns.map(clamp); this.camTool=camTool; this.requestDraw(); }
+    setMagnifier(enabled) { this.magnifierEnabled=enabled;this.magnifierDismissed=false;this.requestDraw(); }
+    queueHoverDraw() {
+      if(this.hoverFrame!==null)return;
+      this.hoverFrame=requestAnimationFrame(()=>{
+        this.hoverFrame=null;
+        if(this.native&&this.labels.length)this.canvas.requestPaint();else this.draw();
+      });
+    }
     requestDraw() {
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
@@ -230,11 +241,14 @@
         // Each next slot matches the driver's previous ending angle, so the
         // driver can travel between screws without spinning in the air.
         const screwAngle=(i+screw)*Math.PI*2*(boltInsertion-1)/threadPitch;
-        const legT=clamp((a-.56-i*.012)/.204), travel=smooth(legT/.72), seat=smooth((legT-.72)/.28);
+        const legT=clamp((a-.56-i*.06)/.06),lift=smooth(legT/.2),turnLeg=smooth((legT-.2)/.2);
+        const travel=smooth((legT-.4)/.25),lower=smooth((legT-.65)/.25),seat=smooth((legT-.9)/.1);
         const cams=clamp((a-.42-i*.012)/.104);
+        // Carry one rigid leg at a time above the other parts, then lower it
+        // vertically onto its own bolt. Its seated cam travels with it.
         const legCenter=mix(floorPoint(380,-340+i*260,legSide),add(assemblyOrigin,[-cx,cz,legHalf+100]),travel);
-        legCenter[2]-=80*seat;
-        const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-travel),Math.PI/2+Math.PI/2*travel));
+        legCenter[2]=legSide+(700-legSide)*lift-400*lower-80*seat;
+        const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-turnLeg),Math.PI/2+Math.PI/2*turnLeg));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,legSide*2,legSide*2,legHalf*2);
         // The axial bore receives the bolt; the transverse bore receives the cam.
         if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],legHalf+.15]),13,'hole');
@@ -352,30 +366,43 @@
         ctx.restore();
       }
     }
-    drawPieceFocus() {
-      if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
-      const points=this.faces.filter(f=>f.partIndex===this.focusedPart&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    drawPartOutline(part,color,width=2) {
+      const points=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke).flatMap(f=>f.points.map(p=>this.project(p))).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
       if(points.length<3)return;
       const cross=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
       const half=items=>{const hull=[];for(const p of items){while(hull.length>=2&&cross(hull.at(-2),hull.at(-1),p)<=0)hull.pop();hull.push(p);}return hull;};
       const lower=half(points),upper=half([...points].reverse());lower.pop();upper.pop();const hull=[...lower,...upper],ctx=this.ctx;
       ctx.save();ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(...p):ctx.moveTo(...p));ctx.closePath();
-      ctx.strokeStyle=this.colors.white;ctx.lineWidth=4;ctx.stroke();
-      ctx.strokeStyle=this.colors.accent;ctx.lineWidth=2;ctx.stroke();ctx.restore();
+      ctx.strokeStyle=this.colors.white;ctx.lineWidth=width+2;ctx.stroke();
+      ctx.strokeStyle=this.colors[color];ctx.lineWidth=width;ctx.stroke();ctx.restore();
+    }
+    drawPieceFocus() {
+      if(this.focusedPart===null||this.focusedElement?.matches?.(':focus-visible')===false)return;
+      this.drawPartOutline(this.focusedPart,'accent');
     }
     drawMagnifier() {
       this.magnifier=null;
-      const part=this.hoveredPart??this.focusedPart;
-      if(this.magnifierDismissed||part===null||!(part>=1&&part<=4||part>=9&&part<=13))return;
-      const points=this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke&&(f.opacity??1)>.01).flatMap(f=>f.points.map(p=>this.project(p)));
-      if(!points.length)return;
-      const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0]));
-      const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
-      const source=this.hoveredPart!==null&&this.hoveredPoint?this.hoveredPoint:[(left+right)/2,(top+bottom)/2];
+      if(!this.magnifierEnabled||this.magnifierDismissed){this.lensState=null;return;}
+      // Mouse clicks leave controls focused, but must not pull the lens away
+      // from the pointer. Only keyboard-visible focus provides a fallback.
+      const focused=this.focusedElement?.matches?.(':focus-visible')===false?null:this.focusedPart;
+      const part=this.hoveredPart??focused;
+      const points=part!==null?this.faces.filter(f=>f.partIndex===part&&!f.el&&!f.stroke&&(f.opacity??1)>.01).flatMap(f=>f.points.map(p=>this.project(p))):[];
+      const now=performance.now(),elapsed=Math.min(64,Math.max(16,now-(this.lensTime??now)));
+      this.lensTime=now;
+      const active=Boolean(this.hoveredPoint)||points.length>0;
+      if(active){
+        const left=Math.min(...points.map(p=>p[0])),right=Math.max(...points.map(p=>p[0]));
+        const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
+        this.lensState={part,center:this.hoveredPoint??[(left+right)/2,(top+bottom)/2],amount:this.lensState?.amount??0};
+      }
+      if(!this.lensState)return;
+      this.lensState.amount=matchMedia('(prefers-reduced-motion: reduce)').matches?(active?1:0):clamp(this.lensState.amount+(active?1:-1)*elapsed/120);
+      if(!this.lensState.amount){this.lensState=null;return;}
+      const opacity=smooth(this.lensState.amount),source=this.lensState.center;
       const radius=Math.min(78,this.width/5,this.height/3),diameter=radius*2;
       if(radius<24)return;
-      const zoom=Math.min(3,diameter/(Math.max(right-left,bottom-top)+12));
-      if(zoom<=1)return;
+      const zoom=1+2*opacity;
       const center=source;
       const sourceSize=diameter/zoom,ctx=this.ctx;
       // Copy pixels once: the lens must not redraw native HTML controls and
@@ -385,12 +412,13 @@
       if(this.lensCanvas.height!==this.canvas.height)this.lensCanvas.height=this.canvas.height;
       const copy=this.lensCanvas.getContext('2d');
       copy.clearRect(0,0,this.lensCanvas.width,this.lensCanvas.height);copy.drawImage(this.canvas,0,0);
-      ctx.save();ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);ctx.clip();
+      ctx.save();ctx.globalAlpha=opacity;ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);ctx.clip();
       ctx.fillStyle=this.colors.white;ctx.fillRect(center[0]-radius,center[1]-radius,diameter,diameter);
       ctx.drawImage(this.lensCanvas,(source[0]-sourceSize/2)*this.dpr,(source[1]-sourceSize/2)*this.dpr,sourceSize*this.dpr,sourceSize*this.dpr,center[0]-radius,center[1]-radius,diameter,diameter);
-      ctx.restore();ctx.save();ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);
+      ctx.restore();ctx.save();ctx.globalAlpha=opacity;ctx.beginPath();ctx.arc(...center,radius,0,Math.PI*2);
       ctx.strokeStyle=this.colors.accent;ctx.lineWidth=2;ctx.stroke();ctx.restore();
-      this.magnifier={part,center,radius,zoom};
+      this.magnifier={part:this.lensState.part,center,radius,zoom};
+      if(this.lensState.amount!==(active?1:0))this.queueHoverDraw();
     }
     draw() {
       if(!this.width || !this.height) return;
@@ -427,19 +455,24 @@
         if(Boolean(a.decal||a.stroke)!==Boolean(b.decal||b.stroke))return a.decal||a.stroke?1:-1;
         return a.depth-b.depth;
       });
+      const lastPartFace=new Map(this.faces.map(face=>[face.partIndex,face]));
       for(const face of this.faces) {
         ctx.globalAlpha=face.opacity??1;
+        const selected=this.amount===0&&this.found?.parts?.[face.partIndex]&&lastPartFace.get(face.partIndex)===face;
         if(face.el) {
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
           if(this.native) {ctx.save();ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
           else face.el.style.transform=`matrix(${matrix.join(',')})`;
+          if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
           continue;
         }
         ctx.beginPath();face.points.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});
         if(!face.stroke||face.closed)ctx.closePath();
         if(!face.stroke){ctx.fillStyle=this.colors[face.color];ctx.fill();}
         if(face.stroke||face.line){ctx.strokeStyle=this.colors[face.stroke?face.color:'ink'];ctx.lineWidth=face.weight||.8;ctx.stroke();}
+        // Outline with its part so nearer solid objects still occlude it.
+        if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
       }
       ctx.globalAlpha=1;
       this.drawGroupOutlines();this.drawPieceFocus();this.drawMagnifier();

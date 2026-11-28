@@ -17,7 +17,7 @@
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
   if(resumeState)resumeState=state; state=initialState;
   const steps = [
-    { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, four round cam locks, and the included flat-head screwdriver.', tip: 'Check the pieces yourself, or choose Assemble table to check them automatically as they are fitted. Hover or focus small hardware for a closer look.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams · 1 screwdriver', view: 0, caption: 'The parts, laid out' },
+    { title: 'Check your parts.', description: 'Lay everything out on a soft surface. Find the tabletop, four connector bolts, four legs, four round cam locks, and the included flat-head screwdriver.', tip: 'Check the pieces yourself, or choose Assemble table to check them automatically as they are fitted. Enable Magnifier for a closer look anywhere in the drawing.', needs: '1 tabletop · 4 bolts · 4 legs · 4 cams · 1 screwdriver', view: 0, caption: 'The parts, laid out' },
     { title: 'Fit the connector bolts.', description: 'Turn the tabletop face down on a soft surface. Place each bolt tip in its socket, then use a flat-head screwdriver to thread it in, leaving its head exposed.', tip: 'The screwdriver engages each seated bolt before turning it. The exposed head stays visible until the leg slides down over it.', needs: 'Tabletop · 4 threaded studs · flat-head screwdriver', view: 42, caption: 'Tabletop face down · bolts fitted' },
     { title: 'Attach the legs.', description: 'Fit a cylindrical cam lock into each loose leg, with its side opening facing the bolt hole. Slide the legs onto the connector bolts, then turn each slotted cam to capture its bolt head.', tip: 'Seat the cams before fitting the legs. Once the legs are in place, turn only the cams with a flat-head screwdriver to lock the joints.', needs: '4 legs · 4 cam locks · flat-head screwdriver', view: 80, caption: 'Still upside down · tighten the four cams' },
     { title: 'Check your table.', description: 'Turn the table upright and set it on a level floor. Check that all four feet touch the ground and each joint feels secure.', tip: 'If a joint feels loose, turn the table back over and check the fit before using it.', needs: 'Your assembled table', view: 100, caption: 'Ready for its little corner' }
@@ -74,7 +74,7 @@
   function setPreview(value) {
     preview = value;
     // Fitting a part confirms it automatically; reversing the preview keeps it found.
-    const milestones=[18,24,30,36,42,76.4,77.6,78.8,80,52.4,53.6,54.8,56,18];
+    const milestones=[18,24,30,36,42,62,68,74,80,52.4,53.6,54.8,56,18];
     let inventoryChanged=false;
     milestones.forEach((milestone,index)=>{
       if(value>=milestone-1e-8&&!state.parts[index]){state.parts[index]=true;inventoryChanged=true;}
@@ -151,8 +151,8 @@
     $('next').textContent = state.step === 3 ? 'Last step' : 'Next step';
     $('finished').hidden = count !== 4;
     document.querySelectorAll('[data-step]').forEach((button, i) => { if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
-    $('scene-description').textContent = state.step === 0 ? 'Tick the controls on the pieces. Every piece is laid out separately on the floor.' : 'Drag the slider to see the controls travel with their pieces.';
-    scene.setFound({all:found===parts.length,tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9,13).every(Boolean),screwdriver:state.parts[13]});
+    $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Drag the slider to see the controls travel with their pieces.';
+    scene.setFound({parts:state.parts,all:found===parts.length,tabletop:state.parts[0],bolt:state.parts.slice(1,5).every(Boolean),leg:state.parts.slice(5,9).every(Boolean),cam:state.parts.slice(9,13).every(Boolean),screwdriver:state.parts[13]});
   }
   function go(step) { state.step = step; render(); save(); animateTo(steps[step].view); announce(`Step ${step + 1}: ${steps[step].title}`); }
   parts.forEach((part, i) => part.addEventListener('change', () => { state.parts[i] = part.checked; if (!part.checked) state.completed.fill(false); render(); save(); }));
@@ -165,16 +165,20 @@
   const canvas=$('assembly');let drag=null;
   canvas.addEventListener('pointerdown',event=>{
     if(event.button!==0)return;
+    // Text inside a label remains selectable; dragging the drawing rotates it.
+    if(event.target!==canvas&&!event.target.matches?.('input, button'))return;
     drag={id:event.pointerId,x:event.clientX,y:event.clientY,angle:Number($('rotation-range').value),moved:false};
   });
   canvas.addEventListener('pointermove',event=>{
     if(!drag||event.pointerId!==drag.id)return;
     if(!drag.moved&&Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<6)return;
-    if(!drag.moved)stop();drag.moved=true;canvas.setPointerCapture(event.pointerId);
+    if(!drag.moved){stop();document.getSelection?.()?.removeAllRanges();}
+    drag.moved=true;canvas.dataset.manipulating='true';event.preventDefault?.();canvas.setPointerCapture(event.pointerId);
     setRotation(drag.angle+(event.clientX-drag.x)*.45);canvas.style.cursor='grabbing';
   });
-  function endDrag(event){if(!drag||event.pointerId!==drag.id)return;if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);drag=null;canvas.style.cursor='grab';}
-  canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
+  function endDrag(event){if(!drag||event.pointerId!==drag.id)return;if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);drag=null;canvas.dataset.manipulating='false';canvas.style.cursor='grab';}
+  canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);canvas.addEventListener('lostpointercapture',endDrag);
+  canvas.addEventListener('selectstart',event=>{if(drag?.moved)event.preventDefault();});
   canvas.addEventListener('keydown',event=>{
     if(event.target!==canvas)return;
     if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();setRotation(Number($('rotation-range').value)+(event.key==='ArrowLeft'?-1:1)*(event.shiftKey?15:5));}
@@ -197,6 +201,7 @@
   $('play').addEventListener('click', () => { if(frame!==null){stop();return;} state.manual=false; animateTo(preview >= 99.9 ? 0 : 100); });
   $('assembly-range').addEventListener('input', event => { stop(); state.manual=false; setPreview(Number(event.target.value)); });
   $('show-labels').addEventListener('change', event => { scene.showLabels = event.target.checked; scene.requestDraw(); });
+  $('magnify-view').addEventListener('change', event => scene.setMagnifier(event.target.checked));
   $('finished-view').addEventListener('click', () => { animateTo(100); $('assembly').scrollIntoView({ behavior: 'auto', block: 'center' }); });
   $('reset').addEventListener('click', () => { undoState = structuredClone(state); state = fresh(); stop(); if(jointFrame!==null)cancelAnimationFrame(jointFrame);jointFrame=null;setRotation(0);setPreview(0); render(); save(); $('undo-reset').hidden = false; announce('Progress reset. Undo is available.'); });
   $('undo-reset').addEventListener('click', () => { if (!undoState) return; state = undoState; undoState = null; render(); save(); animateTo(steps[state.step].view); $('undo-reset').hidden = true; announce('Progress restored.'); });

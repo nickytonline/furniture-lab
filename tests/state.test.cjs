@@ -109,7 +109,7 @@ test('assembly checks each fitted piece automatically without requiring an inven
   }
   preview(52.4);assert.equal(app.elements['part-cam-1'].checked,true);assert.equal(app.elements['part-cam-2'].checked,false);
   preview(56);assert.equal(app.elements['cams-count'].textContent,'4 of 4');
-  preview(76.4);assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['part-leg-2'].checked,false);
+  preview(62);assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['part-leg-2'].checked,false);
   preview(80);assert.equal(app.elements['inventory-summary'].textContent,'14 of 14 pieces found');
   preview(0);assert.ok(partIds.every(id=>app.elements[id].checked),'explosion does not lose the inventory');
   const fresh=boot();fresh.click('manual-assembly');assert.ok(partIds.every(id=>fresh.elements[id].checked));
@@ -273,6 +273,20 @@ test('mouse drag and canvas keyboard rotation synchronize the slider without sel
   canvas.dispatch('keydown',{key:'Home',preventDefault(){}});assert.equal(app.elements['rotation-range'].value,'0');
 });
 
+test('rotation suppresses selection only during manipulation and leaves label text selectable',()=>{
+  const app=boot(),canvas=app.elements.assembly;let prevented=0;
+  canvas.dispatch('selectstart',{preventDefault(){prevented++;}});assert.equal(prevented,0);
+  canvas.dispatch('pointerdown',{button:0,pointerId:1,clientX:100,clientY:100});
+  canvas.dispatch('pointermove',{pointerId:1,clientX:140,clientY:100});
+  assert.equal(canvas.dataset.manipulating,'true');
+  canvas.dispatch('selectstart',{preventDefault(){prevented++;}});assert.equal(prevented,1);
+  canvas.dispatch('pointercancel',{pointerId:1});assert.equal(canvas.dataset.manipulating,'false');
+  canvas.dispatch('selectstart',{preventDefault(){prevented++;}});assert.equal(prevented,1);
+  const angle=app.elements['rotation-range'].value;
+  canvas.dispatch('pointerdown',{button:0,pointerId:2,clientX:100,clientY:100,target:{matches:()=>false}});
+  canvas.dispatch('pointermove',{pointerId:2,clientX:160,clientY:100});assert.equal(app.elements['rotation-range'].value,angle,'dragging label text does not rotate the table');
+});
+
 test('camera fits the current arrangement proportionally and keeps spare space below the pieces',()=>{
   const app=boot(),scene=app.scene,scale=scene.scale,elevation=scene.elevation;
   assert.equal(scene.zoom,1,'default view fits every piece');
@@ -301,7 +315,7 @@ test('bolts remain exposed after threading and shorten only as legs cover them',
   const app=boot(),scene=new app.context.TableScene(app.elements.assembly,{amount:.42});
   const boltHeight=()=>{const points=scene.faces.filter(f=>f.partIndex===1&&!f.el).flatMap(f=>f.points);return points.length?Math.max(...points.map(p=>p[2]))-Math.min(...points.map(p=>p[2])):0;};
   assert.ok(boltHeight()>30);assert.ok(scene.faces.some(f=>f.kind==='bolt'));
-  const heights=[];for(const a of [.72,.73,.74,.75,.76,.764]){scene.setAmount(a);heights.push(boltHeight());}
+  const heights=[];for(const a of [.614,.615,.616,.617,.618,.619,.62]){scene.setAmount(a);heights.push(boltHeight());}
   assert.ok(heights.some(h=>h>0&&h<30),'a partly enclosed shaft remains visible');
   assert.equal(heights.at(-1),0);assert.ok(heights.every((h,i)=>!i||h<=heights[i-1]+.001));
   scene.setAmount(.8);const tableHeights=scene.faces.filter(f=>f.kind==='tabletop').flatMap(f=>f.points.map(p=>p[2]));assert.ok(Math.max(...tableHeights)<21,'tabletop remains face down during tightening');
@@ -321,6 +335,18 @@ test('clicking a wood surface toggles its real checkbox exactly once',()=>{
   canvas.dispatch('pointerdown',{button:0,pointerId:1,...location});canvas.dispatch('pointerup',{pointerId:1,...location});canvas.dispatch('click',location);
   assert.equal(app.elements['part-leg-1'].checked,true);assert.equal(app.elements['legs-count'].textContent,'1 of 4');
   canvas.dispatch('click',{...location,target:app.elements['part-leg-1']});assert.equal(app.elements['part-leg-1'].checked,true,'native checkbox click is not toggled again');
+});
+
+test('green found outlines appear only during inventory finding',()=>{
+  const app=boot(),scene=app.scene,outlined=[];
+  const draw=scene.drawPartOutline.bind(scene);
+  scene.drawPartOutline=(part,color,...args)=>{if(color==='success')outlined.push(part);draw(part,color,...args);};
+  app.check('part-leg-2');assert.ok(outlined.includes(6));
+  for(const amount of [.001,.42,.8,1]){
+    outlined.length=0;scene.setAmount(amount);assert.deepEqual(outlined,[],'assembled pieces have no found-selection outlines');
+    assert.equal(app.elements['part-leg-2'].checked,true,'inventory progress remains available to assistive technology');
+  }
+  outlined.length=0;scene.setAmount(0);assert.ok(outlined.includes(6),'inventory outline returns with the loose pieces');
 });
 
 test('focus follows the physical piece and completed groups draw their legend',()=>{
@@ -460,8 +486,9 @@ test('screwdriver seats in each cam slot before automatic and manual turns, then
   manual.tick(27000);assert.equal(manual.scene.camTool,null);
 });
 
-test('hardware magnifier follows hover and keyboard focus without duplicating native controls',()=>{
+test('optional magnifier follows the whole canvas smoothly and preserves native controls',()=>{
   const app=boot(),scene=app.scene,canvas=app.elements.assembly;
+  assert.equal(scene.magnifierEnabled,false);app.check('magnify-view');
   for(const [label,part] of [['label-stud-1',1],['label-cam-1',9],['label-screwdriver',13]]){
     app.painted.length=0;app.elements[label].dispatch('focusin');
     assert.equal(scene.magnifier.part,part);assert.ok(scene.magnifier.zoom>1);
@@ -477,13 +504,28 @@ test('hardware magnifier follows hover and keyboard focus without duplicating na
     const [clientX,clientY]=scene.project(center);
     if(scene.pick({clientX,clientY})?.partIndex===13){location={clientX,clientY};break;}
   }
-  assert.ok(location);canvas.dispatch('pointermove',location);assert.equal(scene.magnifier.part,13);
+  assert.ok(location);const draws=app.draws();canvas.dispatch('pointermove',location);canvas.dispatch('pointermove',location);assert.equal(app.draws(),draws,'pointer events coalesce into a single animation frame');app.tick(16);assert.equal(scene.magnifier.part,13);
   assert.ok(Math.hypot(scene.magnifier.center[0]-location.clientX,scene.magnifier.center[1]-location.clientY)<1e-8,'hover lens is directly under the pointer');
   canvas.dispatch('pointerdown',{button:0,pointerId:1,...location});canvas.dispatch('pointerup',{pointerId:1,...location});canvas.dispatch('click',location);
   assert.equal(app.elements['part-screwdriver'].checked,true,'clicking through the lens checks off the tool');
   canvas.dispatch('keydown',{key:'Escape'});assert.equal(scene.magnifier,null);
-  canvas.dispatch('pointerleave');assert.equal(scene.magnifier,null);
-  app.elements['label-leg-1'].dispatch('focusin');assert.equal(scene.magnifier,null,'large wood pieces do not open a hardware lens');
+  canvas.dispatch('pointerleave');app.tick(32);assert.equal(scene.magnifier,null);
+  app.elements['part-screwdriver'].matches=()=>false;app.elements['label-screwdriver'].dispatch('focusin',{target:app.elements['part-screwdriver']});
+  canvas.dispatch('pointermove',{clientX:10,clientY:10});app.tick(48);
+  assert.equal(scene.magnifier.center[0],10);assert.equal(scene.magnifier.center[1],10,'lens works in empty space too');
+  canvas.dispatch('pointerleave');app.tick(64);assert.equal(scene.magnifier,null,'mouse focus does not jump the lens back to an old checkbox');
+  app.elements['label-leg-1'].dispatch('focusin');assert.equal(scene.magnifier.part,5,'keyboard focus magnifies wood as well');
+  app.check('magnify-view',false);assert.equal(scene.magnifier,null);
+  const animated=boot({reducedMotion:false});animated.check('magnify-view');
+  animated.elements.assembly.dispatch('pointermove',{clientX:100,clientY:100});animated.tick(16);
+  assert.ok(animated.scene.magnifier.zoom>1&&animated.scene.magnifier.zoom<3,'lens eases in');
+  for(const time of [32,48,64,80,96,112,128,144])animated.tick(time);
+  assert.equal(animated.scene.magnifier.zoom,3);
+  animated.elements.assembly.dispatch('pointermove',{clientX:200,clientY:110});animated.tick(160);
+  assert.equal(animated.scene.magnifier.zoom,3,'crossing gaps does not reset magnification');assert.equal(animated.scene.magnifier.center[0],200);
+  animated.elements.assembly.dispatch('pointerleave');animated.tick(176);assert.ok(animated.scene.magnifier.zoom<3);
+  for(const time of [192,208,224,240,256,272,288,304])animated.tick(time);
+  assert.equal(animated.scene.magnifier,null,'lens fades out after leaving the drawing');
 });
 
 test('automatic tour tightens visible inner pair, rotates, tightens the other pair, then flips',()=>{
@@ -546,6 +588,35 @@ test('cams pre-fit into loose legs, move with them, and stay visible for tighten
      }
    }
  }
+});
+
+test('complete cam bodies and moving legs stay clear of other legs throughout assembly',()=>{
+  const {scene}=boot(),half=[32,32,200];
+  const center=f=>f.points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/f.points.length),[0,0,0]);
+  const norm=v=>v.map(n=>n/Math.hypot(...v)),dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  for(let step=420;step<=800;step+=2){
+    scene.amount=step/1000;scene.build();
+    const legs=[5,6,7,8].map(index=>{
+      const f=scene.faces.filter(f=>f.partIndex===index&&!f.el&&!f.stroke&&!f.decal);
+      return {center:center(f[0]).map((v,i)=>(v+center(f[1])[i])/2),axes:[norm(f[4].normal),norm(f[2].normal).map(v=>-v),norm(f[0].normal)]};
+    });
+    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){
+      const a=legs[i],b=legs[j],delta=a.center.map((v,k)=>v-b.center[k]);
+      const axes=[...a.axes,...b.axes,...a.axes.flatMap(x=>b.axes.map(y=>cross(x,y)))];
+      assert.ok(axes.some(axis=>Math.hypot(...axis)>1e-8&&Math.abs(dot(delta,axis))>=a.axes.reduce((sum,v,k)=>sum+half[k]*Math.abs(dot(v,axis)),0)+b.axes.reduce((sum,v,k)=>sum+half[k]*Math.abs(dot(v,axis)),0)-1e-8),`legs ${i+1} and ${j+1} stay separated at ${step}%/10`);
+    }
+    for(let i=0;i<4;i++){
+      const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal),axis=norm(cap.normal),cc=center(cap).map((v,k)=>v-19.15*axis[k]);
+      const progress=(scene.amount-.42-i*.012)/.104;
+      for(let j=0;j<4;j++){
+        if(i===j&&progress>=.8)continue; // The intended bore receives this cam.
+        const leg=legs[j],local=leg.axes.map(axis=>dot(axis,cc.map((v,k)=>v-leg.center[k])));
+        const clearance=Math.hypot(...local.map((v,k)=>Math.max(0,Math.abs(v)-half[k])));
+        assert.ok(clearance>=Math.hypot(18,19.35)-1e-8,`full cam ${i+1} clears leg ${j+1} at ${step}%/10`);
+      }
+    }
+  }
 });
 
 
