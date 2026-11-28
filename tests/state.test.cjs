@@ -39,8 +39,8 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     if (name === 'moveTo' || name === 'lineTo') return (x, y) => geometry.push([x, y]);
     if (name === 'ellipse') return (x, y, rx, ry) => geometry.push([x - rx, y - ry], [x + rx, y + ry]);
     if (name === 'transform') return (...matrix) => { lastMatrix = matrix; };
-    if (name === 'drawElementImage') return native ? (...args) => { drawCalls++; painted.push({ id: args[0].id, args: args.slice(1), matrix: lastMatrix }); } : undefined;
-    return target[name] || (() => {});
+    if (name === 'drawElementImage') return native ? (...args) => { drawCalls++; painted.push({ id: args[0].id, args: args.slice(1), matrix: lastMatrix, opacity: ctx.globalAlpha }); } : undefined;
+    return target[name] ?? (() => {});
   } });
   elements.assembly.getContext = () => ctx;
   const flushPaint=()=>{painting=true;try{elements.assembly.dispatch('paint');}finally{painting=false;}};
@@ -91,6 +91,31 @@ test('all fourteen loose parts have independently drawn controls at startup',()=
     const du=cam.p.map((v,i)=>v-cam.o[i]),dv=cam.q.map((v,i)=>v-cam.o[i]);
     const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
     assert.ok(Math.abs(normal.reduce((sum,v,i)=>sum+v*cap.normal[i],0))<1e-8,'HTML is on the barrel side, perpendicular to the slotted end');
+  }
+});
+
+test('cam labels restore opaque snapshots after assembly, reversal, and label toggling',()=>{
+  for(const native of [true,false]){
+    const app=boot({native}),scene=app.scene;
+    for(const amount of [0,.217,.81,1,0]){
+      app.painted.length=0;scene.setAmount(amount);
+      if(amount!==0)continue;
+      for(let i=1;i<=4;i++){
+        const id=`label-cam-${i}`,label=app.elements[id];
+        assert.ok(scene.faces.some(face=>face.el===label),'each loose cam retains its label');
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(label.style.opacity),1,'loose cam text is fully visible');
+      }
+      app.check('show-labels',false);assert.ok(!scene.faces.some(face=>face.el?.id.startsWith('label-cam-')));
+      app.painted.length=0;app.check('show-labels',true);
+      for(let i=1;i<=4;i++){
+        const id=`label-cam-${i}`;
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(app.elements[id].style.opacity),1,'turning labels back on restores opaque D1–D4');
+      }
+      app.check('magnify-view');app.elements['label-cam-1'].dispatch('focusin');
+      assert.equal(scene.magnifier.part,9);assert.equal(native?app.painted.findLast(p=>p.id==='label-cam-1').opacity:Number(app.elements['label-cam-1'].style.opacity),1,'magnifier copies a canvas with visible cam text');
+      app.elements['label-cam-1'].dispatch('focusout');app.check('magnify-view',false);
+    }
+    assert.deepEqual(app.paintMutations,[]);
   }
 });
 
@@ -324,7 +349,7 @@ test('working hardware keeps native checkbox controls and blue interaction state
       for(const id of ids){
         const label=app.elements[id],input=label.querySelector();
         assert.ok(scene.faces.some(face=>face.el===label),'working hardware retains its real checkbox surface');
-        assert.equal(label.dataset.controlOnly,'true');assert.equal(native?label.inert:label.hidden,false);
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(label.style.opacity),0,'working checkbox is drawn transparently without hiding its DOM text');assert.equal(native?label.inert:label.hidden,false);
         assert.equal(input.disabled,false);assert.equal(input.required,false);assert.equal(input.checked,false);
         input.matches=()=>true;label.dispatch('focusin',{target:input});
         const drawn=[],draw=scene.drawPartOutline.bind(scene);scene.drawPartOutline=(part,color,...args)=>{drawn.push(color);draw(part,color,...args);};

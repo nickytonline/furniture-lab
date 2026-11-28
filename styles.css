@@ -303,7 +303,3 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 /* Fade checked outlines into the unchecked drawing before assembly starts. */
 ::view-transition-old(root), ::view-transition-new(root),
 ::view-transition-old(assembly-drawing), ::view-transition-new(assembly-drawing) { animation-duration: 240ms; }
-
-/* Invisible native checkbox surfaces stay interactive on moving hardware. */
-.part-label[data-control-only=true] { background: transparent; border: 0; padding: 0; }
-.part-label[data-control-only=true] > span, .part-label[data-control-only=true] > strong { visibility: hidden; }

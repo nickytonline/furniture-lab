@@ -117,8 +117,6 @@
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
       for(const el of [...this.labels,...this.camButtons]){
-        const controlOnly=String(Boolean(this.faces.find(f=>f.el===el)?.controlOnly));
-        if(el.dataset.controlOnly!==controlOnly)el.dataset.controlOnly=controlOnly;
         const shown=drawn.has(el);
         if(this.native){
           // Keep every snapshot alive. display:none inside paint invalidates it.
@@ -564,8 +562,13 @@
         if(face.el) {
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
-          if(this.native) {ctx.save();ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
-          else {face.el.style.transform=`matrix(${matrix.join(',')})`;face.el.style.opacity=String(face.opacity??1);}
+          // Keep label text in its drawable snapshot at all times. Suppress
+          // only the composited pixels on working checkbox surfaces, so the
+          // same HTML label can reappear immediately in the inventory view.
+          const labelOpacity=face.controlOnly?0:face.opacity??1;
+          if(this.native) {ctx.save();ctx.globalAlpha=labelOpacity;ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
+          else {face.el.style.transform=`matrix(${matrix.join(',')})`;face.el.style.opacity=String(labelOpacity);}
+          ctx.globalAlpha=face.opacity??1;
           if(selected)this.drawPartOutline(face.partIndex,'success',2.5);
           continue;
         }
