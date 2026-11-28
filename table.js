@@ -1,9 +1,11 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const key = 'flatpack-lab:table:v5';
+  const sequential = new URLSearchParams(window.location.search).get('sequence') !== 'together';
+  const key = sequential ? 'flatpack-lab:table:v5:individual' : 'flatpack-lab:table:v5';
   const fresh = () => ({ step: 0, parts: Array(14).fill(false), assemblyParts: Array(14).fill(false), bypassInventory: false, completed: [false, false, false, false], camTurns: [0, 0, 0, 0], manual: false, selectedJoint: 0 });
   let state = fresh(), resumeState = null, undoState = null, frame = null, jointFrame = null, preview = 0, tourStart=null;
   let navigationVersion=0, stepTransition=null, automated=false;
+  const perLeg=()=>sequential&&!state.manual;
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step < 4 && Array.isArray(saved.parts) && [13, 14].includes(saved.parts.length) && saved.parts.every(v => typeof v === 'boolean') && Array.isArray(saved.completed) && saved.completed.length === 4 && saved.completed.every(v => typeof v === 'boolean')) resumeState = { ...fresh(), ...saved, parts: saved.parts.length === 13 ? [...saved.parts, false] : saved.parts };
@@ -25,12 +27,19 @@
     { title: 'Attach the legs.', description: 'Insert a cam lock D into each leg L. Fit each leg over its screw.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 80, caption: 'Fit the legs' },
     { title: 'Tighten the legs.', description: 'Use the screwdriver to tighten all four cam locks. Then turn the table upright.', tip: 'Turn each cam clockwise to secure its leg.', needs: '4 cam locks · 1 screwdriver', view: 80, caption: 'Tighten the legs' }
   ];
+  const individualSteps = [steps[0], steps[1],
+    { title: 'Prepare the legs.', description: 'Insert a cam lock D into each leg L.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 56, caption: 'Prepare the legs' },
+    { title: 'Fit and tighten the legs.', description: 'Fit one leg over its screw, then tighten its cam lock. Repeat for each leg before turning the table upright.', tip: 'Secure each leg before moving to the next.', needs: '4 prepared legs · 1 screwdriver', view: 56, caption: 'Fit and tighten the legs' }
+  ];
+  const stepInfo=index=>(perLeg()?individualSteps:steps)[index];
+  const legStarts=()=>perLeg()?[56,65,78,87]:[56,62,68,74];
+  const camStarts=()=>perLeg()?[62,71,84,93]:[80,83,90,93];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const partsForm=$('parts-form');
   // Inventory verification survives navigation; assembly checks are user-owned.
   const checkedParts=()=>state.step===0?state.parts:state.assemblyParts;
-  const stepView=step=>step===3&&(!state.manual||state.completed[3])?100:steps[step].view;
-  const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
+  const stepView=step=>step===3&&(!state.manual||state.completed[3])?100:stepInfo(step).view;
+  const scene = new TableScene($('assembly'), { sequential: perLeg(), labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
   function stop() { navigationVersion++;stepTransition?.skipTransition();stepTransition=null;if (frame !== null) cancelAnimationFrame(frame); frame = null; tourStart=null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
@@ -42,7 +51,7 @@
   function validateSteps() {
     const completed=[state.parts.every(Boolean)||state.bypassInventory,false,false,false];
     completed[1]=completed[0]&&preview>=42;
-    completed[2]=completed[1]&&preview>=80;
+    completed[2]=completed[1]&&preview>=(perLeg()?56:80);
     completed[3]=completed[2]&&state.camTurns.every(value=>value>=.999)&&preview>=99.999;
     let changed=false;
     completed.forEach((done,index)=>{if(done&&!state.completed[index]){state.completed[index]=true;changed=true;}});
@@ -52,12 +61,13 @@
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const camViewAngle=5;
-  const tourAngle=value=>camViewAngle*smooth((value-65)/5)+180*smooth((value-86)/4)-(camViewAngle+90)*smooth((value-96)/4);
+  const tourAngle=value=>camViewAngle*smooth((value-(perLeg()?51:65))/5)+180*smooth((value-(perLeg()?74:86))/4)-(camViewAngle+90)*smooth((value-96)/4);
   // Give each screwdriver pass time to seat, turn, and lift away.
-  const timeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,33600],[83,35100],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
-  const camStarts=[80,83,90,93];
+  const groupedTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,33600],[83,35100],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
+  const individualTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[62,24600],[65,26100],[71,29100],[74,30600],[78,32400],[84,35400],[87,36900],[93,39900],[96,41400],[100,43900]];
   const camDrive=progress=>smooth((progress-.15)/.70);
   function mapTimeline(value,inverse=false){
+    const timeline=perLeg()?individualTimeline:groupedTimeline;
     const x=inverse?1:0,y=1-x;
     for(let i=1;i<timeline.length;i++)if(value<=timeline[i][x]){const a=timeline[i-1],b=timeline[i];return a[y]+(b[y]-a[y])*clamp((value-a[x])/(b[x]-a[x]));}
     return timeline.at(-1)[y];
@@ -82,15 +92,16 @@
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
-    const milestones = {top:18, studs:42, legs:80, cams:96};
+    const milestones = {top:18, studs:42, legs:perLeg()?93:80, cams:96};
+    const fitted=legStarts().filter(start=>preview>=start+6-1e-8).length;
     for (const name of Object.keys(milestones)) {
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
       $(`inventory-${name}`).dataset.assembly = connected ? 'connected' : preview > 0 ? 'active' : 'waiting';
     }
     $('studs-assembly').textContent = preview >= 42 ? '4 / 4 fitted' : preview > 18 ? 'Fitting…' : 'Cam connector';
-    $('legs-assembly').textContent = preview >= 80 ? '4 / 4 fitted' : preview > 56 ? 'Fitting…' : '';
+    $('legs-assembly').textContent = preview > 56 ? `${fitted} / 4 fitted` : '';
     $('top-assembly').textContent = preview >= 100 ? 'Upright' : preview >= 18 ? 'Face down' : preview > 0 ? 'Turning…' : '';
-    $('cams-assembly').textContent = preview < 42 ? '' : preview < 56 ? 'Inserting…' : preview < 80 ? 'Inserted' : `${locked} / 4 tightened`;
+    $('cams-assembly').textContent = preview < 42 ? '' : preview < 56 ? 'Inserting…' : preview < camStarts()[0] ? 'Inserted' : `${locked} / 4 tightened`;
     $('screwdriver-assembly').textContent = preview>=18&&preview<42||scene.camTool?'In use':'Flat-head · included';
     $('inventory-screwdriver').dataset.assembly = preview>=18&&preview<42||scene.camTool?'active':'waiting';
     renderManual();
@@ -99,11 +110,13 @@
     preview = value;
     let camTool=null;
     if (!state.manual) {
-      state.camTurns = camStarts.map(start=>camDrive((value-start)/3));
-      const index=camStarts.findIndex(start=>value>=start&&value<start+3);
-      if(index!==-1)camTool={index,progress:(value-camStarts[index])/3};
+      const starts=camStarts();
+      state.camTurns = starts.map(start=>camDrive((value-start)/3));
+      const index=starts.findIndex(start=>value>=start&&value<start+3);
+      if(index!==-1)camTool={index,progress:(value-starts[index])/3};
     }
     const stepsChanged=validateSteps();
+    if(perLeg()&&automated&&value>=56&&state.step<3){state.step=3;writeStepHistory();render();}
     if(value>=99.999&&state.step!==3){state.step=3;writeStepHistory();announce('Table assembled. All four steps are complete.');}
     if(stepsChanged||value>=99.999){render();save();}
     $('assembly-range').value = String(value); $('preview-value').value = `${Math.round(value)}%`;
@@ -114,7 +127,12 @@
       setRotation(camera,false);
     }else if(value>=99.999){camera=90;setRotation(camera,false);}
     scene.setFrame(value / 100, state.camTurns,camera,camTool); renderAssemblyLegend(); updatePlay();
-    $('view-caption').textContent=value<1?'Parts':value<18?'Turn the tabletop face down':value<42?'Fit the screws':value<56?'Insert the cam locks':value<80?'Fit the legs':value<86?'Tighten the front cams':value<90?'Rotate to the other side':value<96?'Tighten the remaining cams':value<100?'Turn the table upright':'Assembly complete';
+    let caption=value<1?'Parts':value<18?'Turn the tabletop face down':value<42?'Fit the screws':value<56?'Insert the cam locks':value<80?'Fit the legs':value<86?'Tighten the front cams':value<90?'Rotate to the other side':value<96?'Tighten the remaining cams':value<100?'Turn the table upright':'Assembly complete';
+    if(perLeg()&&value>=56&&value<96){
+      const i=legStarts().findLastIndex(start=>value>=start);
+      caption=value>=74&&value<78?'Rotate to the other side':`${value<camStarts()[i]?'Fit':'Tighten'} leg ${i+1} of 4`;
+    }
+    $('view-caption').textContent=caption;
   }
   function setRotation(degrees,draw=true) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
@@ -142,7 +160,8 @@
     frame = requestAnimationFrame(tick); updatePlay();
   }
   function render() {
-    const step = steps[state.step], count = state.completed.filter(Boolean).length;
+    scene.sequential=perLeg();
+    const step = stepInfo(state.step), count = state.completed.filter(Boolean).length;
     const finding=state.step===0,selected=checkedParts();
     parts.forEach((part, i) => { part.checked=selected[i];part.disabled=false;part.required=finding; });
     const found = selected.filter(Boolean).length;
@@ -169,7 +188,7 @@
     $('previous').disabled = state.step === 0; $('next').disabled = !canGo(state.step+1);
     $('next').textContent = state.step === 3 ? 'Last step' : 'Next step';
     $('finished').hidden = count !== 4;
-    document.querySelectorAll('[data-step]').forEach((button, i) => { button.disabled=!canGo(i);if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
+    document.querySelectorAll('[data-step]').forEach((button, i) => { button.disabled=!canGo(i);if (i === state.step) button.setAttribute('aria-current', 'step'); else button.removeAttribute('aria-current'); button.dataset.done = String(state.completed[i]); button.setAttribute('aria-label',`Step ${i+1}: ${stepInfo(i).title.replace(/\.$/,'')}`); button.textContent = state.completed[i] ? '✓' : String(i + 1); });
     $('scene-description').textContent = state.step === 0 ? 'Click a piece or focus its label and press Space. A green outline marks it found.' : 'Click a piece or focus its label and press Space to check it. Checks do not affect assembly.';
     scene.setFound({parts:[...selected]});
   }
@@ -185,7 +204,7 @@
       const painted=waitForPaint?scene.afterNextPaint():undefined;
       state.step=step;if(step<2)state.manual=false;render();save();
       if(historyMode)writeStepHistory(historyMode);
-      $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${steps[step].title}`);
+      $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${stepInfo(step).title}`);
       return painted;
     };
     const finish=()=>{if(version===navigationVersion){stepTransition=null;const target=stepView(step);if(preview!==target)animateTo(target);else renderAssemblyLegend();}};
@@ -261,7 +280,7 @@
   $('turn-upright').addEventListener('click',()=>{if(state.camTurns.every(v=>v>=.999))animateTo(100);});
   $('loosen-cams').addEventListener('click', () => { stop();state.camTurns=[0,0,0,0];state.completed[3]=false;scene.setCamTurns(state.camTurns);render();renderAssemblyLegend();save(); });
   $('play').addEventListener('click', () => { if(frame!==null){stop();return;}startAutomatic(); });
-  $('assembly-range').addEventListener('input', event => { stop();const limit=automated?100:state.step===0?0:state.step===1?42:state.step===2||!state.camTurns.every(v=>v>=.999)?80:100;if(automated)state.manual=false;setPreview(Math.min(limit,Number(event.target.value))); });
+  $('assembly-range').addEventListener('input', event => { stop();const limit=automated?100:state.step===0?0:state.step===1?42:state.step===2?stepInfo(2).view:perLeg()||state.camTurns.every(v=>v>=.999)?100:80;if(automated)state.manual=false;setPreview(Math.min(limit,Number(event.target.value))); });
   $('show-labels').addEventListener('change', event => { scene.showLabels = event.target.checked; scene.requestDraw(); });
   $('magnify-view').addEventListener('change', event => scene.setMagnifier(event.target.checked));
   $('finished-view').addEventListener('click', () => { animateTo(100); $('assembly').scrollIntoView({ behavior: 'auto', block: 'center' }); });
@@ -277,6 +296,7 @@
     let step=requested;while(!canGo(step))step--;
     go(step,{historyMode:step===requested?null:'replace',transition:true});
   });
-  render(); setRotation(0); setPreview(state.manual ? 80 : steps[state.step].view);
+  $(sequential?'sequence-individual':'sequence-together').setAttribute('aria-current','page');
+  render(); setRotation(0); setPreview(state.manual ? 80 : stepInfo(state.step).view);
   writeStepHistory();
 })();

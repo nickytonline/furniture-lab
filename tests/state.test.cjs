@@ -7,7 +7,8 @@ const vm = require('node:vm');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 
-function boot({ native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true, viewTransitions = false } = {}) {
+// Existing regression cases exercise the retained grouped comparison; per-leg cases opt into the new default.
+function boot({ sequence = 'together', native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true, viewTransitions = false } = {}) {
   const ids = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
   let drawCalls = 0, lastMatrix = null, painting=false, now=0, nextFrame=0;
   const paintMutations=[], raf=new Map();
@@ -51,7 +52,7 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
     const context=new Proxy({beginPath(){current=[];},moveTo(x,y){current.push([x,y]);},lineTo(x,y){current.push([x,y]);},fill(){paths.push(current.map(p=>[...p]));},clearRect(){paths.length=0;}},{get:(target,key)=>target[key]??(()=>{})});
     return {get width(){return width;},set width(value){width=value;paths.length=0;},get height(){return height;},set height(value){height=value;paths.length=0;},paths,getContext:()=>context};
   }
-  const context = { console, structuredClone, performance:{now:()=>now}, window: null,
+  const context = { console, structuredClone, URLSearchParams, location:{search:sequence==='individual'?'':`?sequence=${sequence}`}, performance:{now:()=>now}, window: null,
     document: { getElementById: id => elements[id], createElement: bitmapCanvas, querySelectorAll: selector => selector === '[data-joint]' ? joints : steps, querySelector: () => panel, documentElement: {}, addEventListener() {} },
     getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
     ResizeObserver: class { observe() {} }, devicePixelRatio: 2,
@@ -75,6 +76,72 @@ function boot({ native = true, saved = null, blockedStorage = false, width = 720
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
+
+test('default sequence seats and tightens each leg before the next leg moves',()=>{
+  const app=boot({sequence:'individual',reducedMotion:false}),scene=app.scene;
+  const center=points=>points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i]/points.length,0));
+  const leg=index=>{scene.build();return scene.faces.filter(f=>f.partIndex===5+index&&!f.el&&!f.stroke&&!f.decal).map(f=>f.points);};
+  app.click('play');app.tick(21600);
+  const loose=[0,1,2,3].map(leg);
+  assert.equal(scene.sequential,true);assert.equal(app.elements['step-title'].textContent,'Fit and tighten the legs.');
+  for(const [i,start] of [21600,26100,32400,36900].entries()){
+    app.tick(start+1000);
+    assert.notDeepEqual(leg(i),loose[i],'the current leg travels toward its socket');
+    assert.equal(scene.camTurns[i],0,'a moving leg is not locked');
+    assert.ok(scene.camTurns.slice(0,i).every(v=>v===1),'earlier legs are locked first');
+    for(let j=i+1;j<4;j++)assert.deepEqual(leg(j),loose[j],'later legs wait in inventory');
+    const camera=[scene.scale,scene.ox,scene.oy];
+    app.tick(start+3000);const seated=leg(i);
+    assert.equal(scene.camTurns[i],0,'three seconds of placement finish before tightening');
+    app.tick(start+3750);
+    assert.ok(leg(i).flat(2).every((v,k)=>Math.abs(v-seated.flat(2)[k])<1e-8),'tightening never moves or spins the leg');
+    assert.ok(Math.abs(scene.camTurns[i]-.5)<1e-8);
+    assert.equal(scene.camTool.index,i);
+    assert.deepEqual([scene.scale,scene.ox,scene.oy],camera,'placement and tightening share a steady camera');
+    const blade=scene.faces.find(f=>f.kind==='screwdriver');
+    const slot=scene.faces.find(f=>f.partIndex===9+i&&f.stroke&&f.weight===2.8);
+    const tip=center(blade.points),head=center(slot.points);
+    assert.ok(Math.hypot(...tip.map((v,k)=>v-head[k]))<1e-8,'the driver stays seated in the matching cam');
+    for(let j=i+1;j<4;j++)assert.deepEqual(leg(j),loose[j]);
+    app.tick(start+4500);assert.equal(scene.camTurns[i],1);
+    assert.ok(!scene.faces.some(f=>f.kind==='screwdriver'),'driver stays hidden between cam passes');
+    assert.ok(partIds.every(id=>!app.elements[id].checked));
+  }
+  app.tick(43900);assert.equal(scene.amount,1);assert.equal(app.elements.progress.value,4);
+  assert.equal(app.elements['sequence-individual']['aria-current'],'page');
+});
+
+test('per-leg guided steps prepare cams then fit and tighten, with reduced motion and history',()=>{
+  const app=boot({sequence:'individual'});
+  app.inventory();app.click('next');assert.equal(app.scene.amount,.42);
+  app.click('next');assert.equal(app.scene.amount,.56);
+  assert.equal(app.elements['step-title'].textContent,'Prepare the legs.');
+  assert.equal(app.elements.next.disabled,false);
+  assert.ok(app.scene.camInsertion.every(Boolean));assert.ok(app.scene.camTurns.every(v=>v===0));
+  const saved=app.stored();
+  const resumed=boot({sequence:'individual',saved});resumed.click('resume-progress');
+  assert.equal(resumed.scene.amount,.56);assert.equal(resumed.scene.sequential,true);
+  app.click('next');assert.equal(app.scene.amount,1);assert.ok(app.scene.camTurns.every(v=>v===1));
+  app.history.back();assert.equal(app.scene.amount,.56);assert.ok(app.scene.camTurns.every(v=>v===0));
+  app.history.forward();assert.equal(app.scene.amount,1);assert.ok(app.scene.camTurns.every(v=>v===1));
+  assert.ok(partIds.every(id=>!app.elements[id].checked));
+});
+
+test('per-leg scrubbing retraces the same poses and unlocks each cam before removing its leg',()=>{
+  const app=boot({sequence:'individual'}),scene=app.scene;app.click('play');
+  const snapshot=value=>{
+    app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');
+    scene.build();
+    return {turns:[...scene.camTurns],tool:scene.camTool,points:scene.faces.filter(f=>!f.el&&!f.stroke).map(f=>f.points)};
+  };
+  const samples=[56,59,62,63.5,65,68,71,72.5,74,76,78,81,84,85.5,87,90,93,94.5,96];
+  const poses=samples.map(snapshot);
+  for(let i=samples.length-1;i>=0;i--)assert.deepEqual(snapshot(samples[i]),poses[i]);
+  for(const [i,value] of [59,68,81,90].entries()){
+    snapshot(value);assert.equal(scene.camTurns[i],0,'leg removal begins only after its cam is unlocked');
+    assert.ok(scene.camTurns.slice(0,i).every(v=>v===1),'previously fitted legs stay locked');
+  }
+});
 
 test('inventory checkboxes follow the requested native DOM order',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
@@ -717,6 +784,10 @@ test('found outlines preserve the screwdriver silhouette and reuse its bitmap wh
   const engaged=scene.outlineCache.get('13:success:2.5:2');
   assert.notEqual(engaged.image,approaching.image,'moving the driver refreshes its outline before the cam starts turning');
   assert.notDeepEqual(engaged.bounds,approaching.bounds,'the outline follows the approaching driver');
+  scene.setAmount(.7);scene.drawPartOutline(6,'success',2.5);
+  const grouped=scene.outlineCache.get('6:success:2.5:2');
+  scene.sequential=true;scene.requestDraw();scene.drawPartOutline(6,'success',2.5);
+  assert.notEqual(scene.outlineCache.get('6:success:2.5:2').image,grouped.image,'changing assembly order invalidates the old leg silhouette');
 });
 
 test('focus follows the piece without completed-group messages in any view',()=>{
@@ -1019,11 +1090,12 @@ test('cams pre-fit into loose legs, move with them, and stay visible for tighten
 });
 
 test('complete cam bodies and moving legs stay clear of other legs throughout assembly',()=>{
-  const {scene}=boot(),half=[32,32,200];
+  for(const sequence of ['together','individual']){
+  const {scene}=boot({sequence}),half=[32,32,200];
   const center=f=>f.points.reduce((sum,p)=>sum.map((v,i)=>v+p[i]/f.points.length),[0,0,0]);
   const norm=v=>v.map(n=>n/Math.hypot(...v)),dot=(a,b)=>a.reduce((sum,v,i)=>sum+v*b[i],0);
   const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-  for(let step=420;step<=800;step+=2){
+  for(let step=420;step<=(sequence==='individual'?960:800);step+=2){
     scene.amount=step/1000;scene.build();
     const legs=[5,6,7,8].map(index=>{
       const f=scene.faces.filter(f=>f.partIndex===index&&!f.el&&!f.stroke&&!f.decal);
@@ -1052,6 +1124,7 @@ test('complete cam bodies and moving legs stay clear of other legs throughout as
         assert.ok(clearance>=Math.hypot(18,19.35)-1e-8,`full cam ${i+1} clears leg ${j+1} at ${step}%/10`);
       }
     }
+  }
   }
 });
 

@@ -23,8 +23,8 @@
     };
   }
   class TableScene {
-    constructor(canvas, { labels = [], camButtons = [], amount = 0, zoom = 1 } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, amount, zoom, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
+    constructor(canvas, { labels = [], camButtons = [], amount = 0, zoom = 1, sequential = false } = {}) {
+      Object.assign(this, { canvas, labels, camButtons, amount, zoom, sequential, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
       this.ctx = canvas.getContext('2d');
       this.focusedPart=null;
       this.hoveredPart=null;
@@ -283,7 +283,8 @@
         // Each next slot matches the driver's previous ending angle, so the
         // driver can travel between screws without spinning in the air.
         const screwAngle=(i+screw)*Math.PI*2*(boltInsertion-1)/threadPitch;
-        const legT=clamp((a-.56-i*.06)/.06),lift=motionEase(legT/.28),turnLeg=motionEase((legT-.16)/.30);
+        const legStart=this.sequential?[.56,.65,.78,.87][i]:.56+i*.06;
+        const legT=clamp((a-legStart)/.06),lift=motionEase(legT/.28),turnLeg=motionEase((legT-.16)/.30);
         const travel=motionEase((legT-.38)/.38),lower=motionEase((legT-.70)/.22),seat=motionEase((legT-.92)/.08);
         const cams=clamp((a-.42-i*.012)/.104);
         // Far corners go first, leaving a clear approach for each near leg.
@@ -376,7 +377,7 @@
         if(this.showLabels&&cams<.8)this.partCaption(this.labels[9+i],zero);
         if(a>=.8&&this.camButtons[i]&&!this.camButtons[i].disabled)this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,true,[0,0,front+.3]);
         else if(cams>=.8)this.checkboxControl(this.labels[9+i],ct,[-16,-16,front+.3],[1,0,0],[0,1,0],32,32,true,[0,0,front+.3]);
-        if(this.camTool?.index===i&&a>=.8&&a<=.96){
+        if(this.camTool?.index===i&&legT>=1-1e-8&&a<=.96){
           const progress=this.camTool.progress;
           const engage=smooth(progress/.15),withdraw=smooth((progress-.85)/.15);
           const offset=45*(1-engage+withdraw),c=Math.cos(slot),s=Math.sin(slot);
@@ -394,15 +395,16 @@
       // Once cam tightening starts, only draw the engaged/approaching tool.
       // Restoring the inventory pose between cam pairs makes it drift across
       // the drawing while the camera rotates to the other side.
-      if(a<.18||a>=.42&&a<.8){
+      const tighteningStart=this.sequential ? .62 : .8;
+      if(a<.18||a>=.42&&a<tighteningStart){
         this.partKind='screwdriver';this.partIndex=13;
         const rest=transform(toolRestCenter,-Math.PI/5,Math.PI/2);
         const start=this.faces.length;
         this.screwdriver(rest);
-        const opacity=a<.18?1-smooth((a-.16)/.02):1-smooth((a-.78)/.02);
+        const opacity=a<.18?1-smooth((a-.16)/.02):1-smooth((a-(tighteningStart-.02))/.02);
         for(const face of this.faces.slice(start))face.opacity=opacity;
         const side=visible(rest,[0,1,0])?1:-1;
-        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<.78,[0,side*11.2,103]);
+        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<tighteningStart-.02,[0,side*11.2,103]);
         if(this.faces.at(-1)?.el===this.labels[13])this.faces.at(-1).opacity=opacity;
       }
     }
@@ -437,7 +439,7 @@
       return framingEnvelope={inventory,complete,work:[...support.values()]};
     }
     drawPartOutline(part,color,width=2,gap=2) {
-      const view=[this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns,this.camTool?.index,this.camTool?.progress].join(',');
+      const view=[this.sequential,this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns,this.camTool?.index,this.camTool?.progress].join(',');
       if(this.outlineView!==view){this.outlineView=view;this.outlineCache=new Map();}
       const key=`${part}:${color}:${width}:${gap}`,cached=this.outlineCache.get(key);
       if(cached){this.ctx.drawImage(cached.image,...cached.bounds);return;}

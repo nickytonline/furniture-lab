@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TIGERTASS side table — Flatpack lab</title>
   <meta name="description" content="An interactive table assembly guide with real HTML controls drawn inside a canvas.">
-  <link rel="stylesheet" href="styles.css?v=13">
-  <script src="scene.js?v=12" defer></script><script src="table.js?v=11" defer></script><script src="name.js?v=9" defer></script>
+  <link rel="stylesheet" href="styles.css?v=14">
+  <script src="scene.js?v=13" defer></script><script src="table.js?v=12" defer></script><script src="name.js?v=9" defer></script>
 </head>
 <body>
   <header class="site-header"><a class="wordmark" href="index.html"><span class="brand-mark" aria-hidden="true">▱</span> flatpack lab</a><a href="#how-it-works">How it works</a></header>
@@ -65,6 +65,7 @@
     </div>
     <section class="finished" id="finished" hidden><div><span class="eyebrow">ALL FOUR STEPS COMPLETE</span><h2>Assembly complete.</h2><p>All four steps complete.</p></div><button type="button" class="button secondary" id="finished-view">View assembled</button></section>
     <div class="below-workbench"><p>A simplified, IKEA-inspired table. An interaction experiment, not an official product manual.</p><button type="button" id="resume-progress" class="text-button" disabled>Resume saved progress</button><button type="button" id="reset" class="text-button">Reset progress</button><button type="button" id="undo-reset" class="text-button" hidden>Undo reset</button></div>
+    <nav class="sequence-comparison" aria-label="Compare assembly order"><span>Compare assembly order:</span> <a id="sequence-individual" href="?sequence=individual">One leg at a time</a> · <a id="sequence-together" href="?sequence=together">All legs, then tighten</a></nav>
     <details class="how-it-works" id="how-it-works"><summary>Under the drawing</summary><p>The table is drawn with the 2D Canvas API. Real HTML checkboxes are drawn onto the tabletop, all four leg faces, and all four screws with <code>drawElementImage()</code>. Each control shares the position and perspective of its furniture surface. The legs, screws, and cam locks are native fieldsets with legends and independent checkboxes. Chrome handles focus, clicks, and checkbox behavior. Cylindrical cam locks fit into the loose legs first, with their side openings aligned to receive the cam screws. The legs then slide onto the screws and the slotted cams turn to lock the joints. The camera fits the current arrangement proportionally. Enable the magnifier to inspect the drawing without moving its real controls. The legs do not spin. Hidden surfaces are occluded, not faded. Starting assembly clears the visible checks while retaining inventory verification. Only manual checks mark pieces during assembly, and the included screwdriver fades away after the final cam is tightened.</p><p><a href="https://html-in-canvas.page/form-scenes/">Inspired by HTML-in-canvas’s form scenes</a></p></details>
     <p id="announcement" class="sr-only" role="status"></p>
     <noscript><p>Enable JavaScript to use the assembly preview and save your checklist.</p></noscript>
