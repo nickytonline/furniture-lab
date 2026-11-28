@@ -197,7 +197,7 @@ test('reset cancels a pending step transition without stale navigation or animat
 
 test('steps validate attachment and tightening without a completion checkbox',()=>{
   const app=boot();app.inventory();app.click('next');
-  assert.equal(app.elements.progress.value,2);app.click('next');
+  assert.equal(app.elements.progress.value,2);app.click('manual-assembly');
   assert.equal(app.scene.amount,.8);assert.equal(app.elements.progress.value,3);
   app.click('next');assert.equal(app.elements['step-title'].textContent,'Tighten the legs.');
   assert.equal(app.elements['turn-upright'].disabled,true);
@@ -206,6 +206,18 @@ test('steps validate attachment and tightening without a completion checkbox',()
   assert.equal(app.elements.progress.value,3,'uprighting is still required to finish');
   app.click('turn-upright');assert.equal(app.elements.progress.value,4);assert.equal(app.scene.amount,1);
   const restored=boot({saved:app.stored()});restored.click('resume-progress');assert.equal(restored.scene.amount,1);
+});
+
+test('selecting the final guided step drives all cams and turns the table upright',()=>{
+  const app=boot({reducedMotion:false});app.inventory();app.click('next');app.tick(17600);
+  app.steps[2].dispatch('click');app.tick(33600);assert.equal(app.scene.amount,.8);
+  app.steps[3].dispatch('click');
+  assert.equal(app.elements['step-title'].textContent,'Tighten the legs.');
+  app.tick(34350);assert.equal(app.scene.camTool.index,0);assert.ok(app.scene.camTurns[0]>0&&app.scene.camTurns[0]<1);
+  app.tick(36600);assert.deepEqual(Array.from(app.scene.camTurns),[1,1,0,0]);
+  app.tick(43900);assert.equal(app.scene.amount,1);assert.ok(app.scene.camTurns.every(value=>value===1));assert.equal(app.elements.progress.value,4);
+  const reduced=boot();reduced.inventory();reduced.click('next');reduced.click('next');reduced.click('next');
+  assert.equal(reduced.scene.amount,1);assert.ok(reduced.scene.camTurns.every(value=>value===1));assert.equal(reduced.elements.progress.value,4);
 });
 
 test('assembly checks each fitted piece automatically without requiring an inventory check',()=>{

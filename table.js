@@ -25,7 +25,7 @@
   ];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const partsForm=$('parts-form');
-  const stepView=step=>step===3&&state.completed[3]?100:steps[step].view;
+  const stepView=step=>step===3&&(!state.manual||state.completed[3])?100:steps[step].view;
   const scene = new TableScene($('assembly'), { labels: [$('label-top'), ...[1, 2, 3, 4].map(i => $(`label-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`label-cam-${i}`)), $('label-screwdriver')], camButtons: [1, 2, 3, 4].map(i => $(`tighten-cam-${i}`)) });
   function save() { try { localStorage.setItem(key, JSON.stringify(state)); } catch { $('saved-note').textContent = 'Progress is available for this visit only.'; } }
   function announce(text) { $('announcement').textContent = text; }
@@ -175,7 +175,7 @@
     const update=()=>{
       if(version!==navigationVersion)return;
       if(!canGo(step)){navigationVersion++;return;}
-      state.step=step;state.manual=step>=2;render();save();
+      state.step=step;if(step<2)state.manual=false;render();save();
       if(historyMode)writeStepHistory(historyMode);
       $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${steps[step].title}`);
     };
