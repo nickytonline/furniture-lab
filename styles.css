@@ -232,6 +232,8 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .inventory-panel { grid-column: auto; grid-row: auto; padding: 16px; border-right: 0; border-bottom: 1px solid var(--color-rule); }
 .packing-list h2 { margin: 4px 0 8px; font-size: 22px; }
 .packing-list th, .packing-list td { padding: 8px 4px; }
+.packing-list th:first-child, .packing-list td:first-child { padding-inline: 12px 6px; }
+.packing-list th:last-child, .packing-list td:last-child { padding-inline: 6px 12px; }
 .packing-list th:first-child { width: 52%; }
 .packing-list th:nth-child(2) { width: 14%; }
 .packing-list th:nth-child(3) { width: 34%; }
