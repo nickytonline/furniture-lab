@@ -196,5 +196,96 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .group-legend { position: absolute; left: 0; top: 0; transform-origin: 0 0; width: 130px; height: 24px; padding: 3px 8px; background: var(--color-white); color: var(--color-success); border: 1px solid color-mix(in oklch, var(--color-success) 45%, transparent); border-radius: 20px; font: 600 11px/16px var(--font-body); text-align: center; }
 .packing-list tr[data-complete=true] { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); animation: group-ready 800ms ease-out; }
 @keyframes group-ready { from { box-shadow: inset 0 0 0 2px var(--color-success), 0 0 16px color-mix(in oklch, var(--color-success) 25%, transparent); } to { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-success) 65%, transparent); } }
-@media (min-width: 1000px) { .scene-wrap { height: clamp(780px, 105vh, 1140px); } }
+
 @media (prefers-reduced-motion: reduce) { .packing-list tr[data-complete=true] { animation: none; } }
+
+
+/* Keep the drawing and its controls together within the available viewport. */
+.site-header { min-height: 48px; padding: 8px 20px; }
+.site-header .wordmark { font-size: 19px; }
+.brand-mark { font-size: 26px; }
+.assembly-main { max-width: 1720px; padding: 12px 16px 24px; container: lab / inline-size; }
+.page-heading { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.page-heading h1 { font-size: clamp(26px, 3vw, 36px); margin: 4px 0; }
+.page-heading p:not(.eyebrow) { font-size: 12px; }
+.progress-summary { width: 150px; font-size: 11px; }
+.progress-summary progress { margin-top: 6px; }
+.workbench { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+.drawing-panel { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; min-height: 0; height: max(440px, calc(100dvh - 164px)); container: drawing / inline-size; }
+.scene-wrap { flex: 1 1 0; height: auto; min-height: 60px; }
+.drawing-toolbar { padding: 6px 12px; gap: 4px 8px; flex-wrap: nowrap; }
+.drawing-toolbar .toggle { white-space: nowrap; min-height: 30px; }
+.drawing-panel > .scene-description, .preview-note { position: absolute; width: 1px; height: 1px; padding: 0; min-height: 0; overflow: hidden; clip-path: inset(50%); }
+.parts-key { padding: 4px 12px; min-height: 26px; }
+.assembly-controls { flex-wrap: nowrap; gap: 12px; margin: 0 12px; padding-top: 8px; }
+.assembly-controls .button, .orbit-controls .button { min-height: 36px; padding: 6px 12px; }
+.scrubber { min-width: 80px; }
+.orbit-controls { display: grid; grid-template-columns: auto auto auto minmax(60px, 1fr) auto; gap: 8px; padding: 8px 12px 10px; }
+.orbit-controls input { min-width: 0; width: 100%; }
+.orbit-controls label { white-space: nowrap; }
+.manual-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 12px 10px; padding: 8px; }
+.manual-controls p { margin: 0; font-size: 11px; }
+.manual-controls > p:first-child { grid-column: 1 / -1; }
+.manual-controls > p:nth-child(2) { display: none; }
+.joint-selector { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.joint-selector button, .manual-controls .button, .manual-controls .text-button { min-height: 36px; padding: 6px; font-size: 11px; white-space: normal; }
+.inventory-panel { grid-column: auto; grid-row: auto; padding: 16px; border-right: 0; border-bottom: 1px solid var(--color-rule); }
+.packing-list h2 { margin: 4px 0 8px; font-size: 22px; }
+.packing-list th, .packing-list td { padding: 8px 4px; }
+.packing-list th:first-child { width: 52%; }
+.packing-list th:nth-child(2) { width: 14%; }
+.packing-list th:nth-child(3) { width: 34%; }
+.packing-list .part-symbol { display: inline; font-size: 16px; margin-right: 6px; }
+.packing-list tbody th small { font-size: 10px; margin-top: 2px; }
+.packing-list #inventory-status { min-height: 38px; margin-top: 8px; }
+.packing-list #assemble-legs, .packing-list #manual-assembly { min-height: 36px; margin-top: 8px; padding: 6px 10px; }
+.legend-key { margin-top: 12px; padding-top: 8px; }
+.legend-key p { margin-bottom: 4px; }
+.packing-help { margin-top: 8px; }
+.guide { grid-column: auto; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 16px; }
+.step-nav { width: 100%; margin-bottom: 12px; }
+.step-nav button { width: 32px; height: 32px; }
+.step-content { min-height: 0; }
+.step-content h2 { font-size: 23px; margin: 6px 0 10px; }
+#step-description { font-size: 13px; line-height: 1.5; }
+.instruction-note { margin: 12px 0; padding: 10px; font-size: 12px; }
+.needed { margin: 12px 0; }
+.needed p { font-size: 12px; margin-top: 4px; }
+.completion-control { font-size: 12px; min-height: 36px; }
+.completion-hint { font-size: 11px; min-height: 30px; margin-bottom: 8px; }
+.step-actions { gap: 8px; }
+.step-actions .button { min-height: 36px; padding: 6px 8px; font-size: 12px; }
+.saved-note { font-size: 10px; margin-top: 8px; }
+.screwdriver-label { width: 42px; height: 18px; padding: 1px 2px; gap: 3px; background: var(--color-metal-light); border: 0; font-size: 9px; }
+.screwdriver-label input[type=checkbox] { width: 12px; height: 12px; }
+@container lab (min-width: 650px) and (max-width: 1049px) {
+  .workbench { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .drawing-panel { grid-column: 1 / -1; }
+  .inventory-panel { grid-column: 1; grid-row: 2; border-bottom: 0; border-right: 1px solid var(--color-rule); }
+  .guide { grid-column: 2; grid-row: 2; border-top: 0; }
+}
+@container lab (min-width: 1050px) {
+  .workbench { grid-template-columns: 220px minmax(0, 1fr) 248px; height: max(440px, calc(100dvh - 164px)); }
+  .drawing-panel { grid-column: 2; grid-row: 1; height: auto; }
+  .inventory-panel { grid-column: 1; grid-row: 1; border-bottom: 0; border-right: 1px solid var(--color-rule); overflow-y: auto; }
+  .inventory-panel .legend-key, .inventory-panel .packing-help { display: none; }
+  .guide { grid-column: 3; grid-row: 1; border-top: 0; border-left: 1px solid var(--color-rule); }
+  .guide .step-content { overflow-y: auto; scrollbar-gutter: stable; padding-right: 4px; }
+}
+@container drawing (max-width: 580px) {
+  .orbit-controls { grid-template-columns: auto minmax(60px, 1fr) auto auto; }
+  .orbit-controls label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #rotate-left { grid-column: 1; grid-row: 1; }
+  #rotation-range { grid-column: 2; grid-row: 1; }
+  #rotate-right { grid-column: 3; grid-row: 1; }
+  #zoom-view { grid-column: 4; grid-row: 1; }
+}
+@media (max-width: 540px) {
+  .assembly-main { padding: 8px; }
+  .site-header { padding-inline: 12px; }
+  .page-heading { padding-inline: 4px; }
+  .page-heading p:not(.eyebrow) { display: none; }
+  .progress-summary { width: 110px; font-size: 10px; }
+  .drawing-panel { height: max(410px, calc(100dvh - 140px)); }
+  .drawing-toolbar { font-size: 11px; }
+}
