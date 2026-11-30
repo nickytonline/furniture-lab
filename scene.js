@@ -283,7 +283,7 @@
         // Each next slot matches the driver's previous ending angle, so the
         // driver can travel between screws without spinning in the air.
         const screwAngle=(i+screw)*Math.PI*2*(boltInsertion-1)/threadPitch;
-        const legStart=this.sequential?[.56,.65,.78,.87][i]:.56+i*.06;
+        const legStart=this.sequential?[.56,.65,.74,.80][i]:.56+i*.06;
         const legT=clamp((a-legStart)/.06),lift=motionEase(legT/.28),turnLeg=motionEase((legT-.16)/.30);
         const travel=motionEase((legT-.38)/.38),lower=motionEase((legT-.70)/.22),seat=motionEase((legT-.92)/.08);
         const cams=clamp((a-.42-i*.012)/.104);
@@ -428,14 +428,14 @@
       const clouds={work:[],late:[],closing:[]},turnSize=[0,0];
       for(let step=0;step<=400;step++){
         probe.amount=step/400;
-        const starts=this.sequential?[.62,.71,.84,.93]:[.8,.83,.9,.93];
+        const starts=this.sequential?[.62,.71,.90,.93]:[.8,.83,.9,.93];
         const index=starts.findIndex(start=>probe.amount>=start&&probe.amount<start+.03);
         probe.camTool=index<0?null:{index,progress:(probe.amount-starts[index])/.03};
         probe.camTurns=starts.map(start=>smooth(((probe.amount-start)/.03-.15)/.70));
         probe.build();
         const points=probe.faces.filter(f=>!f.stroke&&f.opacity!==0).flatMap(f=>f.points);
         clouds.work.push(...points);
-        const turnStart=this.sequential?.74:.86;
+        const turnStart=.86;
         if(probe.amount>=turnStart&&probe.amount<=.96)clouds.late.push(...points);
         if(probe.amount>=.96)clouds.closing.push(...points);
         if(probe.amount>=turnStart){
@@ -555,7 +555,7 @@
       };
       const envelope=this.getFramingEnvelope(),padded=points=>points.map((v,i)=>v+(i<2?-8:i===3?30:8));
       const reference=padded(boundsOf(envelope.work,this.framingYaw));
-      const turnStart=this.sequential?.74:.86;
+      const turnStart=.86;
       let frame=padded(boundsOf(envelope.work));
       if(this.amount>=turnStart)frame=mix(frame,padded(boundsOf(envelope.late)),smooth((this.amount-turnStart)/.04));
       if(this.amount>=.96)frame=mix(frame,padded(boundsOf(envelope.closing)),smooth((this.amount-.96)/.02));

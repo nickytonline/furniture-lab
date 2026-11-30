@@ -29,11 +29,11 @@
   ];
   const individualSteps = [steps[0], steps[1],
     { title: 'Prepare the legs.', description: 'Insert a cam lock D into each leg L.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 56, caption: 'Prepare the legs' },
-    { title: 'Fit and tighten the legs.', description: 'Fit one leg over its screw, then tighten its cam lock. Repeat for each leg before turning the table upright.', tip: 'Secure each leg before moving to the next.', needs: '4 prepared legs · 1 screwdriver', view: 56, caption: 'Fit and tighten the legs' }
+    { title: 'Fit and tighten the legs.', description: 'Fit and tighten the first two legs. Fit the remaining legs, rotate the table, then tighten their cam locks.', tip: 'Fit both remaining legs before rotating to reach their cams.', needs: '4 prepared legs · 1 screwdriver', view: 56, caption: 'Fit and tighten the legs' }
   ];
   const stepInfo=index=>(perLeg()?individualSteps:steps)[index];
-  const legStarts=()=>perLeg()?[56,65,78,87]:[56,62,68,74];
-  const camStarts=()=>perLeg()?[62,71,84,93]:[80,83,90,93];
+  const legStarts=()=>perLeg()?[56,65,74,80]:[56,62,68,74];
+  const camStarts=()=>perLeg()?[62,71,90,93]:[80,83,90,93];
   const parts = [$('part-top'), ...[1, 2, 3, 4].map(i => $(`part-stud-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-leg-${i}`)), ...[1, 2, 3, 4].map(i => $(`part-cam-${i}`)), $('part-screwdriver')];
   const partsForm=$('parts-form');
   // Inventory verification survives navigation; assembly checks are user-owned.
@@ -61,10 +61,10 @@
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const camViewAngle=5;
-  const tourAngle=value=>180*smooth((value-(perLeg()?74:86))/4)-90*smooth((value-96)/4);
+  const tourAngle=value=>180*smooth((value-86)/4)-90*smooth((value-96)/4);
   // Give each screwdriver pass time to seat, turn, and lift away.
   const groupedTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,33600],[83,35100],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
-  const individualTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[62,24600],[65,26100],[71,29100],[74,30600],[78,32400],[84,35400],[87,36900],[93,39900],[96,41400],[100,43900]];
+  const individualTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[62,24600],[65,26100],[71,29100],[74,30600],[80,33600],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
   const camDrive=progress=>smooth((progress-.15)/.70);
   function mapTimeline(value,inverse=false){
     const timeline=perLeg()?individualTimeline:groupedTimeline;
@@ -92,7 +92,7 @@
   }
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter(v => v >= .999).length;
-    const milestones = {top:18, studs:42, legs:perLeg()?93:80, cams:96};
+    const milestones = {top:18, studs:42, legs:perLeg()?86:80, cams:96};
     const fitted=legStarts().filter(start=>preview>=start+6-1e-8).length;
     for (const name of Object.keys(milestones)) {
       const connected = name === 'cams' ? locked === 4 : preview >= milestones[name];
@@ -129,8 +129,9 @@
     scene.setFrame(value / 100, state.camTurns,camera,camTool); renderAssemblyLegend(); updatePlay();
     let caption=value<1?'Parts':value<18?'Turn the tabletop face down':value<42?'Fit the screws':value<56?'Insert the cam locks':value<80?'Fit the legs':value<86?'Tighten the front cams':value<90?'Rotate to the other side':value<96?'Tighten the remaining cams':value<100?'Turn the table upright':'Assembly complete';
     if(perLeg()&&value>=56&&value<96){
-      const i=legStarts().findLastIndex(start=>value>=start);
-      caption=value>=74&&value<78?'Rotate to the other side':`${value<camStarts()[i]?'Fit':'Tighten'} leg ${i+1} of 4`;
+      const tightening=camStarts().findIndex(start=>value>=start&&value<start+3);
+      const i=tightening<0?legStarts().findLastIndex(start=>value>=start):tightening;
+      caption=value>=86&&value<90?'Rotate to the other side':`${tightening<0?'Fit':'Tighten'} leg ${i+1} of 4`;
     }
     $('view-caption').textContent=caption;
   }

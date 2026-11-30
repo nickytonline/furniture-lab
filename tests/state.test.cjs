@@ -77,14 +77,14 @@ function boot({ sequence = 'together', native = true, saved = null, blockedStora
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
 
-test('default sequence seats and tightens each leg before the next leg moves',()=>{
+test('default sequence secures the first pair then fits both remaining legs before rotating to tighten',()=>{
   const app=boot({sequence:'individual',reducedMotion:false}),scene=app.scene;
   const center=points=>points[0].map((_,i)=>points.reduce((sum,p)=>sum+p[i]/points.length,0));
   const leg=index=>{scene.build();return scene.faces.filter(f=>f.partIndex===5+index&&!f.el&&!f.stroke&&!f.decal).map(f=>f.points);};
   app.click('play');app.tick(21600);
   const loose=[0,1,2,3].map(leg);
   assert.equal(scene.sequential,true);assert.equal(app.elements['step-title'].textContent,'Fit and tighten the legs.');
-  for(const [i,start] of [21600,26100,32400,36900].entries()){
+  for(const [i,start] of [21600,26100].entries()){
     app.tick(start+1000);
     assert.notDeepEqual(leg(i),loose[i],'the current leg travels toward its socket');
     assert.equal(scene.camTurns[i],0,'a moving leg is not locked');
@@ -106,6 +106,35 @@ test('default sequence seats and tightens each leg before the next leg moves',()
     app.tick(start+4500);assert.equal(scene.camTurns[i],1);
     assert.ok(!scene.faces.some(f=>f.kind==='screwdriver'),'driver stays hidden between cam passes');
     assert.ok(partIds.every(id=>!app.elements[id].checked));
+  }
+  const camera=[scene.scale,scene.ox,scene.oy];
+  for(const [offset,start] of [30600,33600].entries()){
+    const i=offset+2;
+    app.tick(start+1000);
+    assert.notDeepEqual(leg(i),loose[i],'each remaining leg travels to its screw');
+    assert.equal(app.elements['rotation-range'].value,'0','keep the original view during placement');
+    assert.equal(app.elements['view-caption'].textContent,`Fit leg ${i+1} of 4`);
+    assert.deepEqual(Array.from(scene.camTurns),[1,1,0,0],'second pair stays unlocked until after the turn');
+    assert.ok(!scene.faces.some(f=>f.kind==='screwdriver'),'tool stays hidden during placement');
+    app.tick(start+3000);
+    assert.deepEqual([scene.scale,scene.ox,scene.oy],camera,'placement keeps the camera steady');
+  }
+  assert.equal(app.elements['legs-assembly'].textContent,'4 / 4 fitted');
+  const seated=[0,1,2,3].map(leg);
+  app.tick(37500);
+  assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<1e-8,'turn only after all four legs are seated');
+  assert.equal(app.elements['view-caption'].textContent,'Rotate to the other side');
+  for(const [offset,start] of [38400,39900].entries()){
+    const i=offset+2;
+    app.tick(start+750);
+    assert.equal(app.elements['rotation-range'].value,'-180');
+    assert.equal(app.elements['view-caption'].textContent,`Tighten leg ${i+1} of 4`);
+    assert.ok(Math.abs(scene.camTurns[i]-.5)<1e-8);
+    for(let j=0;j<4;j++)assert.ok(leg(j).flat(2).every((v,k)=>Math.abs(v-seated[j].flat(2)[k])<1e-8),'all legs remain seated while the cams tighten');
+    const blade=scene.faces.find(f=>f.kind==='screwdriver');
+    const slot=scene.faces.find(f=>f.partIndex===9+i&&f.stroke&&f.weight===2.8);
+    assert.ok(Math.hypot(...center(blade.points).map((v,k)=>v-center(slot.points)[k]))<1e-8);
+    app.tick(start+1500);assert.equal(scene.camTurns[i],1);
   }
   app.tick(43900);assert.equal(scene.amount,1);assert.equal(app.elements.progress.value,4);
   assert.equal(app.elements['sequence-individual']['aria-current'],'page');
@@ -137,9 +166,9 @@ test('per-leg scrubbing retraces the same poses and unlocks each cam before remo
   const samples=[56,59,62,63.5,65,68,71,72.5,74,76,78,81,84,85.5,87,90,93,94.5,96];
   const poses=samples.map(snapshot);
   for(let i=samples.length-1;i>=0;i--)assert.deepEqual(snapshot(samples[i]),poses[i]);
-  for(const [i,value] of [59,68,81,90].entries()){
+  for(const [i,value] of [59,68,77,83].entries()){
     snapshot(value);assert.equal(scene.camTurns[i],0,'leg removal begins only after its cam is unlocked');
-    assert.ok(scene.camTurns.slice(0,i).every(v=>v===1),'previously fitted legs stay locked');
+    assert.ok(scene.camTurns.slice(0,Math.min(i,2)).every(v=>v===1),'previously secured legs stay locked');
   }
 });
 
@@ -660,13 +689,13 @@ test('camera fits the arranged workspace and keeps explicit user zoom',()=>{
   assert.ok(points.every(([x,y])=>x>=7&&x<=scene.width-7&&y>=7&&y<=scene.height-7));
 });
 
-test('inventory scale and framing stay fixed through the flip, screws, cams, and first legs',()=>{
+test('inventory scale and framing stay fixed through the flip, screws, cams, and all leg placements',()=>{
   for(const sequence of ['individual','together'])for(const [width,height] of [[1000,650],[360,500]]){
     const {scene}=boot({sequence,width,height});
     for(const angle of [0,45,90,185]){
       scene.setAmount(0);scene.setRotation(angle);
       const frame=[scene.scale,scene.ox,scene.oy],frames=[];
-      const end=sequence==='individual'?74:86;
+      const end=86;
       for(let step=0;step<=end;step++){
         scene.setAmount(step/100);
         const current=[scene.scale,scene.ox,scene.oy];frames.push(current);
@@ -703,11 +732,11 @@ test('automatic assembly keeps inventory scale through both camera turns without
 test('preparing legs keeps the camera angle unchanged',()=>{
   const app=boot({sequence:'individual',reducedMotion:false});
   app.click('play');
-  for(const time of [17600,19000,20500,21600,24600,30600]){
+  for(const time of [17600,19000,20500,21600,24600,30600,33600,36600]){
     app.tick(time);
-    assert.equal(app.elements['rotation-range'].value,'0','no small turn during preparation or the first pair');
+    assert.equal(app.elements['rotation-range'].value,'0','no turn during preparation or any leg placement');
   }
-  app.tick(32400);assert.equal(app.elements['rotation-range'].value,'-180','rotate only to reach the second pair');
+  app.tick(38400);assert.equal(app.elements['rotation-range'].value,'-180','rotate only after the second pair is fitted');
 });
 
 test('whole-piece picking finds visible surfaces of all fourteen floor parts',()=>{
