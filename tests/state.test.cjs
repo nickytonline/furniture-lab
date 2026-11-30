@@ -147,9 +147,9 @@ test('inventory checkboxes follow the requested native DOM order',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const controls=[...html.matchAll(/<input id="(part-[^"]+)"[^>]*>/g)];
   assert.deepEqual(controls.map(match=>match[1]),[
-    'part-top',...[1,2,3,4].map(i=>`part-stud-${i}`),
-    ...[1,2,3,4].map(i=>`part-cam-${i}`),'part-screwdriver',
-    ...[1,2,3,4].map(i=>`part-leg-${i}`)
+    'part-top',...[1,2,3,4].map(i=>`part-leg-${i}`),
+    ...[1,2,3,4].map(i=>`part-stud-${i}`),
+    ...[1,2,3,4].map(i=>`part-cam-${i}`),'part-screwdriver'
   ]);
   for(const [markup] of controls)assert.doesNotMatch(markup,/tabindex=/,'native order needs no tabindex overrides');
 });
@@ -210,8 +210,8 @@ test('floor controls do not overlap each other',()=>{
     const a=rects[i],b=rects[j];assert.ok(a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top,`${a.id} does not cover ${b.id}`);
   }
   const bounds=kind=>{const ys=app.scene.faces.filter(f=>f.kind===kind).flatMap(f=>f.points.map(p=>app.scene.project(p)[1]));return {top:Math.min(...ys),bottom:Math.max(...ys)};};
-  assert.ok(bounds('bolt').top>bounds('tabletop').bottom+10,'hardware sits below the tabletop');
-  assert.ok(bounds('cam').top-24>bounds('bolt').bottom+10,'cam legend clears the bolt outline');
+  assert.ok(bounds('cam').bottom+10<bounds('tabletop').top,'hardware sits above the lowered tabletop');
+  assert.ok(bounds('cam').top>bounds('bolt').bottom+10,'cam captions clear the screw row');
 });
 
 test('hardware captions stay upright below screws and cams through rotation without reframing',()=>{
@@ -630,69 +630,51 @@ test('rotation suppresses selection only during manipulation and leaves label te
   canvas.dispatch('pointermove',{pointerId:2,clientX:160,clientY:100});assert.equal(app.elements['rotation-range'].value,angle,'dragging label text does not rotate the table');
 });
 
-test('camera fits its workspace proportionally and keeps spare space below the frame',()=>{
-  const app=boot(),scene=app.scene,scale=scene.scale,elevation=scene.elevation;
-  assert.equal(scene.zoom,1,'default view fits every piece');
+test('camera fits the arranged workspace and keeps explicit user zoom',()=>{
+  const app=boot(),scene=app.scene,scale=scene.scale;
+  assert.equal(scene.zoom,1);
   app.click('zoom-view');assert.equal(scene.zoom,1.5);assert.ok(Math.abs(scene.scale-scale*1.5)<1e-10);
   app.click('zoom-view');assert.equal(scene.scale,scale);
-  for(const amount of [0,.2,.42,.55,.7,.8,.95,1,.8,.42,0])for(const angle of [0,30,90,135,180,270]){
-    scene.setAmount(amount);scene.setRotation(angle);assert.equal(scene.elevation,elevation);
-    const [left,upper,right,lower]=scene.frameBounds;
-    const points=[[scene.ox+left*scene.scale,scene.oy+upper*scene.scale],[scene.ox+right*scene.scale,scene.oy+lower*scene.scale]];
-    const top=Math.min(...points.map(p=>p[1])),bottom=Math.max(...points.map(p=>p[1]));
-    assert.ok(top<=scene.height-bottom+1e-8,'extra space is below the parts');
-    const width=Math.max(...points.map(p=>p[0]))-Math.min(...points.map(p=>p[0]));
-    assert.ok(Math.abs(width-(scene.width-56))<1e-8||Math.abs(bottom-top-(scene.height-56))<1e-8,'arrangement fills an available dimension');
-  }
+  const points=scene.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
+  assert.ok(points.every(([x,y])=>x>=23&&x<=scene.width-23&&y>=23&&y<=scene.height-23));
 });
 
-test('opening camera makes one smooth pullback and settles before the tabletop finishes flipping',()=>{
-  for(const [width,height] of [[1000,650],[360,500]]){
-    const {scene}=boot({width,height});
+test('inventory scale and framing stay fixed through the flip, screws, cams, and first legs',()=>{
+  for(const sequence of ['individual','together'])for(const [width,height] of [[1000,650],[360,500]]){
+    const {scene}=boot({sequence,width,height});
     for(const angle of [0,45,90,185]){
       scene.setAmount(0);scene.setRotation(angle);
-      let previous=scene.scale,settled;
-      const frames=[];
-      for(let step=0;step<=60;step++){
-        const amount=step*.003;scene.setAmount(amount);
-        assert.ok(scene.scale<=previous+1e-10,`opening cannot zoom back in at ${amount}, ${angle}°`);
-        previous=scene.scale;
-        const frame=[scene.scale,scene.ox,scene.oy];frames.push(frame);
-        if(step===30)settled=frame;
-        if(step>30)assert.deepEqual(frame,settled,'camera holds still throughout the second half of the flip');
-        const [left,top,right,bottom]=scene.frameBounds;
-        for(const face of scene.faces)if(!face.el)for(const point of face.points){
-          const [x,y]=scene.raw(point);
-          assert.ok(x>=left-1e-8&&x<=right+1e-8&&y>=top-1e-8&&y<=bottom+1e-8,'whole pieces remain inside the frame');
-        }
+      const frame=[scene.scale,scene.ox,scene.oy],frames=[];
+      const end=sequence==='individual'?74:86;
+      for(let step=0;step<=end;step++){
+        scene.setAmount(step/100);
+        const current=[scene.scale,scene.ox,scene.oy];frames.push(current);
+        assert.deepEqual(current,frame,`no opening pullback or stage zoom at ${step}%, ${angle}°`);
       }
-      // Scrubbing backwards must retrace the same camera, not start a new fit.
-      for(const step of [60,45,30,20,10,0]){
-        scene.setAmount(step*.003);
-        assert.deepEqual([scene.scale,scene.ox,scene.oy],frames[step]);
+      for(const step of [end,56,42,18,9,0]){
+        scene.setAmount(step/100);
+        assert.deepEqual([scene.scale,scene.ox,scene.oy],frames[step],'reverse scrubbing retraces the same camera');
       }
     }
   }
 });
 
-test('assembly uses tighter stage frames without following moving screws, cams, or legs',()=>{
-  for(const sequence of ['individual','together']){
-    const {scene}=boot({sequence,width:1100,height:700});
-    for(const angle of [0,45,90,185]){
-      scene.setRotation(angle);scene.setAmount(0);const inventoryScale=scene.scale;
-      scene.setAmount(.09);const openingScale=scene.scale;
-      scene.setAmount(.3);
-      if(angle===0){
-        assert.ok(scene.scale>inventoryScale*.84,'screw fitting stays close to the inventory scale');
-        assert.ok(scene.scale>openingScale*1.1,'the temporary flip clearance is released for screw fitting');
+test('automatic assembly keeps inventory scale through both camera turns without clipping',()=>{
+  for(const sequence of ['individual','together'])for(const [width,height] of [[1000,650],[360,500]]){
+    const app=boot({sequence,width,height,reducedMotion:false}),scene=app.scene,scale=scene.scale;
+    app.click('play');
+    for(let time=0;time<=44000;time+=200){
+      app.tick(time);
+      assert.equal(scene.scale,scale,`automatic motion never zooms at ${time} ms`);
+      for(const face of scene.faces)if(face.opacity!==0)for(const point of face.points){
+        const [x,y]=scene.project(point);
+        assert.ok(x>=23&&x<=width-23&&y>=23&&y<=height-23,`whole parts and captions fit at ${time} ms, ${sequence}, ${width} × ${height}`);
       }
-      for(const amounts of [[.2,.23,.27,.3,.35,.4],[.42,.45,.52,.54],[.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]]){
-        scene.setAmount(amounts[0]);const frame=[scene.scale,scene.ox,scene.oy];
-        for(const amount of [...amounts,...amounts.slice().reverse()]){
-          scene.setAmount(amount);
-          assert.ok([scene.scale,scene.ox,scene.oy].every((v,i)=>Math.abs(v-frame[i])<1e-8),`piece movement must not pan or zoom the stage frame at ${amount}, ${angle}°`);
-        }
-      }
+    }
+    app.click('play');
+    for(let time=0;time<=43800;time+=200){
+      app.tick(44000+time);
+      assert.equal(scene.scale,scale,'reversal never changes the inventory scale either');
     }
   }
 });
@@ -1141,6 +1123,11 @@ test('complete cam bodies and moving legs stay clear of other legs throughout as
     for(let i=0;i<4;i++){
       const cap=scene.faces.find(f=>f.partIndex===9+i&&f.decal),axis=norm(cap.normal),cc=center(cap).map((v,k)=>v-19.15*axis[k]);
       const progress=(scene.amount-.42-i*.012)/.104;
+      if(progress<.8){
+        const local=table.axes.map(axis=>dot(axis,cc.map((v,k)=>v-table.center[k])));
+        const clearance=Math.hypot(...local.map((v,k)=>Math.max(0,Math.abs(v)-table.half[k])));
+        assert.ok(clearance>=Math.hypot(18,19.35)-1e-8,'cam routes clear the lowered tabletop');
+      }
       for(let j=0;j<4;j++){
         if(i===j&&progress>=.8)continue; // The intended bore receives this cam.
         const leg=legs[j],local=leg.axes.map(axis=>dot(axis,cc.map((v,k)=>v-leg.center[k])));

@@ -12,8 +12,9 @@
   const boltLength=62, boltInsertion=19, threadPitch=4.5;
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
-  const assemblyOrigin = floorPoint(-230, -200, 0);
-  const toolRestCenter = floorPoint(-120, 640, 11);
+  const assemblyOrigin = floorPoint(-300, 450, 0);
+  const legRow = i => 60 + i * 200;
+  const toolRestCenter = floorPoint(-280, -570, 11);
   const framingEnvelopes=new Map();
   function transform(center, yaw = 0, pitch = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -24,7 +25,7 @@
   }
   class TableScene {
     constructor(canvas, { labels = [], camButtons = [], amount = 0, zoom = 1, sequential = false } = {}) {
-      Object.assign(this, { canvas, labels, camButtons, amount, zoom, sequential, yaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
+      Object.assign(this, { canvas, labels, camButtons, amount, zoom, sequential, yaw: 0, framingYaw: 0, camTurns: [0, 0, 0, 0], camTool: null, showLabels: true });
       this.ctx = canvas.getContext('2d');
       this.focusedPart=null;
       this.hoveredPart=null;
@@ -101,7 +102,7 @@
     setAmount(a) { this.amount = clamp(a); this.requestDraw(); }
     setFrame(a, turns, degrees=null, camTool=null) { this.amount=clamp(a); this.camTurns=turns.map(clamp); this.camTool=camTool; if(degrees!==null)this.yaw=degrees*Math.PI/180; this.requestDraw(); }
     setFound(groups) { this.found=groups; this.requestDraw(); }
-    setRotation(degrees) { this.yaw = degrees * Math.PI / 180; this.requestDraw(); }
+    setRotation(degrees) { this.yaw = this.framingYaw = degrees * Math.PI / 180; this.requestDraw(); }
     setCamTurns(turns, camTool=null) { this.camTurns = turns.map(clamp); this.camTool=camTool; this.requestDraw(); }
     setMagnifier(enabled) { this.magnifierEnabled=enabled;this.magnifierDismissed=false;this.requestDraw(); }
     queueHoverDraw() {
@@ -125,8 +126,8 @@
       }
       if(this.native&&this.labels.length)this.canvas.requestPaint();else this.draw();
     }
-    raw(p) {
-      const c = Math.cos(this.yaw), s = Math.sin(this.yaw), x = p[0] * c - p[1] * s, z = p[0] * s + p[1] * c;
+    raw(p,yaw=this.yaw) {
+      const c = Math.cos(yaw), s = Math.sin(yaw), x = p[0] * c - p[1] * s, z = p[0] * s + p[1] * c;
       // Equal-length, perpendicular screen axes keep this an orthographic camera,
       // rather than stretching the board with an oblique projection.
       return [(x - z) * .86, (x + z) * this.elevation - p[2]*this.verticalScale, x + z + 2 * this.elevation / this.verticalScale * p[2]];
@@ -287,7 +288,15 @@
         const cams=clamp((a-.42-i*.012)/.104);
         // Far corners go first, leaving a clear approach for each near leg.
         // Blend lifting/turning and travel/lowering without a high fly-over.
-        const legCenter=mix(floorPoint(380,-340+i*260,legSide),add(assemblyOrigin,[-cx,cz,legHalf+100]),travel);
+        const legStartPoint=floorPoint(380,legRow(i),legSide),legTarget=add(assemblyOrigin,[-cx,cz,legHalf+100]);
+        let legCenter=mix(legStartPoint,legTarget,travel);
+        if(i>=2){
+          // Reach the second pair around the outside of the attached first
+          // pair. A continuous curve keeps the lower layout collision-free.
+          const outsideX=Math.max(legStartPoint[0],assemblyOrigin[0]+350);
+          const first=[outsideX,legStartPoint[1],0],second=add(assemblyOrigin,[350,cz+240,0]),t=travel,u=1-t;
+          legCenter=legStartPoint.map((v,k)=>u*u*u*v+3*u*u*t*first[k]+3*u*t*t*second[k]+t*t*t*legTarget[k]);
+        }
         legCenter[2]=legSide+(300-legSide)*lift-60*lower-20*seat;
         const lt=wrap(transform(legCenter,(-Math.PI/5+(sign<0?Math.PI:0))*(1-turnLeg),Math.PI/2+Math.PI/2*turnLeg));
         this.partKind='leg'; this.partIndex=5+i; this.cube(lt,legSide*2,legSide*2,legHalf*2);
@@ -300,7 +309,7 @@
         if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
         // Seat the tip 1 mm inside its socket before the screwdriver turns it.
         // Clip only the shaft inside wood: the exposed segment shortens continuously.
-        const bc=mix(floorPoint(-280+i*85,225,70),add(assemblyOrigin,[-cx,cz,70]),approach);
+        const bc=mix(floorPoint(-450+i*120,-300,70),add(assemblyOrigin,[-cx,cz,70]),approach);
         bc[2]=31+39*smooth(boltT/.12)-20*insert-(boltInsertion-1)*screw;
         const bottom=bc[2]-31, top=bc[2]+31;
         const exposedBottom=boltT>=.32?Math.max(20,bottom):bottom;
@@ -341,12 +350,12 @@
         }
         const camDepth=38, front=camDepth/2;
         const target=lt([0,sign*(legSide-front),boreHeight]), approachCam=lt([0,sign*(legSide+front+16),boreHeight]);
-        const floorCam=floorPoint(-280+i*85,495,18);
+        const floorCam=floorPoint(-450+i*120,-80,18);
         // Pre-fit cams into the loose legs, then carry them rigidly with the legs.
         // Approach each side bore from outside before sliding axially into it.
         // Travel beside the loose legs at bore height, then approach the side
         // opening. A low side route clears the other legs without flying over them.
-        const lane=floorPoint(60,495,40),beside=floorPoint(60,-340+i*260+91,40);
+        const lane=floorPoint(80,-80,40),beside=floorPoint(80,legRow(i)+91,40);
         let cc;
         if(cams<.2)cc=mix(floorCam,lane,smooth(cams/.2));
         else if(cams<.45)cc=mix(lane,beside,smooth((cams-.2)/.25));
@@ -416,7 +425,7 @@
       probe.cylinder=(t,r,h)=>probe.cube(t,2*r,2*r,h);
       probe.camBarrel=(t,bottom,top)=>{if(top>bottom)probe.cylinder(p=>t(add(p,[0,0,(bottom+top)/2])),18,top-bottom);};
       probe.disk=(t,r,color)=>probe.face([[-r,-r,0],[r,-r,0],[r,r,0],[-r,r,0]].map(t),color,false);
-      const clouds={opening:[],screws:[],preparation:[],legs:[],closing:[]};let inventory,complete;
+      const clouds={work:[],late:[],closing:[]},turnSize=[0,0];
       for(let step=0;step<=400;step++){
         probe.amount=step/400;
         const starts=this.sequential?[.62,.71,.84,.93]:[.8,.83,.9,.93];
@@ -425,16 +434,19 @@
         probe.camTurns=starts.map(start=>smooth(((probe.amount-start)/.03-.15)/.70));
         probe.build();
         const points=probe.faces.filter(f=>!f.stroke&&f.opacity!==0).flatMap(f=>f.points);
-        if(probe.amount<=.18)clouds.opening.push(...points);
-        if(probe.amount>=.18&&probe.amount<.42)clouds.screws.push(...points);
-        if(probe.amount>=.42&&probe.amount<=.56)clouds.preparation.push(...points);
-        if(probe.amount>=.56&&probe.amount<=.96)clouds.legs.push(...points);
+        clouds.work.push(...points);
+        const turnStart=this.sequential?.74:.86;
+        if(probe.amount>=turnStart&&probe.amount<=.96)clouds.late.push(...points);
         if(probe.amount>=.96)clouds.closing.push(...points);
-        if(step===0)inventory=points;if(step===400)complete=points;
+        if(probe.amount>=turnStart){
+          const angle=(180*smooth((probe.amount-turnStart)/.04)-90*smooth((probe.amount-.96)/.04))*Math.PI/180;
+          const projected=points.map(p=>probe.raw(p,angle));
+          for(let axis=0;axis<2;axis++)turnSize[axis]=Math.max(turnSize[axis],Math.max(...projected.map(p=>p[axis]))-Math.min(...projected.map(p=>p[axis])));
+        }
       }
       // Keep the support points for a full orbit, rather than reprojecting
       // thousands of sampled vertices on every animation frame.
-      const envelopes={inventory,complete};
+      const envelopes={turnSize};
       for(const [phase,cloud] of Object.entries(clouds)){
         const support=new Map();
         for(let degrees=0;degrees<360;degrees+=10){
@@ -537,31 +549,30 @@
       if(!this.width || !this.height) return;
       if(!this.faces)this.build();
       this.faces=this.faces.filter(f=>!f.normal || this.raw(f.normal)[2]>.001);
-      const boundsOf=points=>{
-        const projected=points.map(p=>this.raw(p));
+      const boundsOf=(points,yaw=this.yaw)=>{
+        const projected=points.map(p=>this.raw(p,yaw));
         return [Math.min(...projected.map(p=>p[0])),Math.min(...projected.map(p=>p[1])),Math.max(...projected.map(p=>p[0])),Math.max(...projected.map(p=>p[1]))];
       };
-      const envelope=this.getFramingEnvelope();
-      // Captions extend below the small hardware bodies even when labels are toggled off.
-      const phaseBounds=phase=>boundsOf(envelope[phase]).map((v,i)=>v+(i<2?-8:i===3?30:8));
-      const opening=phaseBounds('opening'),screws=phaseBounds('screws'),preparation=phaseBounds('preparation'),legs=phaseBounds('legs'),closing=phaseBounds('closing');
-      // Fit only the current operation, not every future pose of the table.
-      // Each operation uses a cached envelope so moving parts cannot cause
-      // camera drift. Reframe smoothly at the deliberate stage boundaries.
-      let frame=mix(boundsOf(envelope.inventory),opening,smooth(this.amount/.06));
-      if(this.amount>=.18)frame=mix(opening,screws,smooth((this.amount-.18)/.02));
-      if(this.amount>=.40)frame=mix(screws,preparation,smooth((this.amount-.40)/.02));
-      if(this.amount>=.54)frame=mix(preparation,legs,smooth((this.amount-.54)/.02));
-      if(this.amount>=.96)frame=mix(legs,closing,smooth((this.amount-.96)/.02));
-      if(this.amount>.98)frame=mix(closing,boundsOf(envelope.complete),smooth((this.amount-.98)/.02));
-      const visibleBounds=boundsOf(this.faces.filter(f=>!f.el).flatMap(f=>f.points));
-      frame=frame.map((v,i)=>i<2?Math.min(v,visibleBounds[i]):Math.max(v,visibleBounds[i]));
+      const envelope=this.getFramingEnvelope(),padded=points=>points.map((v,i)=>v+(i<2?-8:i===3?30:8));
+      const reference=padded(boundsOf(envelope.work,this.framingYaw));
+      const turnStart=this.sequential?.74:.86;
+      let frame=padded(boundsOf(envelope.work));
+      if(this.amount>=turnStart)frame=mix(frame,padded(boundsOf(envelope.late)),smooth((this.amount-turnStart)/.04));
+      if(this.amount>=.96)frame=mix(frame,padded(boundsOf(envelope.closing)),smooth((this.amount-.96)/.02));
       this.frameBounds=frame;
       const [left,top,right,bottom]=frame;
       const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
-      this.scale=this.zoom*Math.min(availableWidth/Math.max(1,right-left),availableHeight/Math.max(1,bottom-top));
+      // Choose the scale once for the arranged inventory and its routes. The
+      // deliberate camera turns may recenter the parts but never zoom them.
+      this.scale=this.zoom*Math.min(availableWidth/Math.max(reference[2]-reference[0],envelope.turnSize[0]+16),availableHeight/Math.max(reference[3]-reference[1],envelope.turnSize[1]+38));
       this.ox=padding+(availableWidth-(right-left)*this.scale)/2-left*this.scale;
       this.oy=padding+(availableHeight-(bottom-top)*this.scale)*.25-top*this.scale;
+      if(this.amount>turnStart&&this.amount<turnStart+.04||this.amount>.96){
+        const visible=boundsOf(this.faces.filter(f=>!f.el&&f.opacity!==0).flatMap(f=>f.points));
+        // Keep the turning assembly in view while the framing center moves.
+        this.ox=Math.min(padding+availableWidth-visible[2]*this.scale,Math.max(padding-visible[0]*this.scale,this.ox));
+        this.oy=Math.min(padding+availableHeight-visible[3]*this.scale,Math.max(padding-visible[1]*this.scale,this.oy));
+      }
       const ctx=this.ctx;ctx.setTransform(this.dpr,0,0,this.dpr,0,0);ctx.clearRect(0,0,this.width,this.height);
       for(const shadow of this.shadows){ctx.beginPath();shadow.forEach((p,i)=>{const q=this.project(p);i?ctx.lineTo(...q):ctx.moveTo(...q);});ctx.closePath();ctx.fillStyle=this.colors.shadow;ctx.fill();}
       const depth=f=>(f.sortPoint?this.raw(f.sortPoint)[2]:f.points.reduce((sum,p)=>sum+this.raw(p)[2],0)/f.points.length)+(f.stroke?.02:0);
