@@ -513,7 +513,7 @@ test('fit view keeps all shapes inside the canvas during assembly and a full cam
     const app=boot({sequence,width,height});const scene=app.scene;
     for(const amount of [0,.06,.09,.1,.18,.19,.2,.3,.4,.5,.54,.55,.56,.6,.7,.8,.9,.96,.97,.98,.99,1])for(const angle of [0,45,90,135,180,225,270,315]){
       scene.setRotation(angle);scene.setAmount(amount);
-      for(const f of scene.faces)for(const point of f.points){const [x,y]=scene.project(point);assert.ok(x>=23&&x<=width-23);assert.ok(y>=23&&y<=height-23);}
+      for(const f of scene.faces)for(const point of f.points){const [x,y]=scene.project(point);assert.ok(x>=7&&x<=width-7);assert.ok(y>=7&&y<=height-7);}
     }
   }
 });
@@ -630,13 +630,34 @@ test('rotation suppresses selection only during manipulation and leaves label te
   canvas.dispatch('pointermove',{pointerId:2,clientX:160,clientY:100});assert.equal(app.elements['rotation-range'].value,angle,'dragging label text does not rotate the table');
 });
 
+test('resting tabletop has matching left and right edge angles',()=>{
+  const {scene}=boot();
+  scene.build();
+  const face=scene.faces.find(f=>f.kind==='tabletop'&&f.normal?.[2]>.99);
+  const points=face.points.map(p=>scene.project(p));
+  const edge=i=>points[(i+1)%points.length].map((v,k)=>v-points[i][k]);
+  const long=edge(0),side=edge(2),oppositeLong=edge(4),oppositeSide=edge(6);
+  assert.ok(long[0]*side[0]<0,'the two axes lean in opposite directions');
+  assert.ok(Math.abs(Math.abs(long[1]/long[0])-Math.abs(side[1]/side[0]))<1e-10,'left and right slopes match');
+  for(const [a,b] of [[long,oppositeLong],[side,oppositeSide]]){
+    assert.ok(Math.abs(a[0]+b[0])<1e-10&&Math.abs(a[1]+b[1])<1e-10,'opposite edges stay parallel and equal');
+  }
+});
+
+test('tighter workspace makes parts larger without relying on user zoom',()=>{
+  const {scene}=boot({sequence:'individual',width:923,height:425});
+  // The previous workspace used a 0.32142 scale at this canvas size.
+  assert.equal(scene.zoom,1);
+  assert.ok(scene.scale>.32142*1.10,'parts are at least 10% larger at the laptop canvas size');
+});
+
 test('camera fits the arranged workspace and keeps explicit user zoom',()=>{
   const app=boot(),scene=app.scene,scale=scene.scale;
   assert.equal(scene.zoom,1);
   app.click('zoom-view');assert.equal(scene.zoom,1.5);assert.ok(Math.abs(scene.scale-scale*1.5)<1e-10);
   app.click('zoom-view');assert.equal(scene.scale,scale);
   const points=scene.faces.filter(f=>!f.el).flatMap(f=>f.points.map(p=>scene.project(p)));
-  assert.ok(points.every(([x,y])=>x>=23&&x<=scene.width-23&&y>=23&&y<=scene.height-23));
+  assert.ok(points.every(([x,y])=>x>=7&&x<=scene.width-7&&y>=7&&y<=scene.height-7));
 });
 
 test('inventory scale and framing stay fixed through the flip, screws, cams, and first legs',()=>{
@@ -668,7 +689,7 @@ test('automatic assembly keeps inventory scale through both camera turns without
       assert.equal(scene.scale,scale,`automatic motion never zooms at ${time} ms`);
       for(const face of scene.faces)if(face.opacity!==0)for(const point of face.points){
         const [x,y]=scene.project(point);
-        assert.ok(x>=23&&x<=width-23&&y>=23&&y<=height-23,`whole parts and captions fit at ${time} ms, ${sequence}, ${width} × ${height}`);
+        assert.ok(x>=7&&x<=width-7&&y>=7&&y<=height-7,`whole parts and captions fit at ${time} ms, ${sequence}, ${width} × ${height}`);
       }
     }
     app.click('play');
@@ -929,7 +950,7 @@ test('screwdriver seats in each cam slot before automatic and manual turns, then
     scene.draw();
     for(const f of scene.faces)for(const p of f.points){
       const [x,y]=scene.project(p);
-      assert.ok(x>=23&&x<=scene.width-23&&y>=23&&y<=scene.height-23,'tool fits within the camera framing');
+      assert.ok(x>=7&&x<=scene.width-7&&y>=7&&y<=scene.height-7,'tool fits within the camera framing');
     }
   };
   const app=boot({reducedMotion:false});app.inventory();app.click('assemble-legs');

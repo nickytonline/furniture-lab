@@ -13,7 +13,7 @@
   const legHalf=200, legSide=32, boreHeight=legHalf-(boltLength-boltInsertion-2);
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   const assemblyOrigin = floorPoint(-300, 450, 0);
-  const legRow = i => 60 + i * 200;
+  const legRow = i => 60 + i * 180;
   const toolRestCenter = floorPoint(-280, -570, 11);
   const framingEnvelopes=new Map();
   function transform(center, yaw = 0, pitch = 0) {
@@ -259,13 +259,14 @@
       // Flip over the original floor position; bring the fittings and legs here.
       // Lift by the board's rotated half-height so its edges clear the floor.
       const topCenter=add(assemblyOrigin,[0,0,230*Math.sin(flip*Math.PI)+10*Math.abs(Math.cos(flip*Math.PI))]);
-      const tt=wrap(transform(topCenter,-Math.PI/6*(1-flip),Math.PI*flip));
+      // Start square to the assembly axes so both sides have matching slopes.
+      const tt=wrap(transform(topCenter,0,Math.PI*flip));
       this.cube(tt,460,340,20);
       const topSide=visible(tt,[0,0,1])?1:-1;
       // Let the printed label rotate with its face during the initial flip.
       // Reorienting it whenever its screen X axis changes sign causes a sudden
       // half-turn while the broad face is still fully visible.
-      const labelReference=a>0&&a<.18?transform(topCenter,topSide>0?-Math.PI/6:0,topSide>0?0:Math.PI):tt;
+      const labelReference=a>0&&a<.18?transform(topCenter,0,topSide>0?0:Math.PI):tt;
       const topOrigin=labelReference([0,0,0]),topRight=labelReference([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
       // Keep the same native label alive as the board passes edge-on. The
       // usual small-face cutoff briefly removes it and invalidates hit geometry.
@@ -355,7 +356,7 @@
         // Approach each side bore from outside before sliding axially into it.
         // Travel beside the loose legs at bore height, then approach the side
         // opening. A low side route clears the other legs without flying over them.
-        const lane=floorPoint(80,-80,40),beside=floorPoint(80,legRow(i)+91,40);
+        const lane=floorPoint(80,-80,40),beside=floorPoint(80,legRow(i)+40,40);
         let cc;
         if(cams<.2)cc=mix(floorCam,lane,smooth(cams/.2));
         else if(cams<.45)cc=mix(lane,beside,smooth((cams-.2)/.25));
@@ -561,7 +562,7 @@
       if(this.amount>=.96)frame=mix(frame,padded(boundsOf(envelope.closing)),smooth((this.amount-.96)/.02));
       this.frameBounds=frame;
       const [left,top,right,bottom]=frame;
-      const padding=28,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
+      const padding=12,availableWidth=Math.max(1,this.width-2*padding),availableHeight=Math.max(1,this.height-2*padding);
       // Choose the scale once for the arranged inventory and its routes. The
       // deliberate camera turns may recenter the parts but never zoom them.
       this.scale=this.zoom*Math.min(availableWidth/Math.max(reference[2]-reference[0],envelope.turnSize[0]+16),availableHeight/Math.max(reference[3]-reference[1],envelope.turnSize[1]+38));
