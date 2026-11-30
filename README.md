@@ -4,7 +4,7 @@ An interactive furniture assembly experiment built with HTML, CSS, and JavaScrip
 
 [Try the demo](https://notikea.netlify.app/)
 
-![TIGERTASS table parts ready for assembly](assets/og-image.png)
+![TIGERTASS with checked pieces, followed by the tabletop flipping and screws being fitted](assets/assembly-preview.gif)
 
 ## Installation
 
