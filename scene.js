@@ -335,7 +335,8 @@
           const anchor=wrap(transform(bc))([0,0,-31]);
           this.partCaption(this.labels[1+i],anchor);
         }
-        if(a>=.18+i*.06&&a<.18+(i+1)*.06){
+        // Let the first screw reach its socket before introducing the driver.
+        if(a>=.18+i*.06&&a<.18+(i+1)*.06&&(i>0||insert===1)){
           const [previousX,previousY]=corners[Math.max(0,i-1)];
           const toolCenter=mix(add(assemblyOrigin,[-previousX,previousY,151]),add(assemblyOrigin,[-cx,cz,151]),smooth(boltT/.32));
           const engage=smooth((boltT-.44)/.10), withdraw=smooth((boltT-.90)/.10);
@@ -345,7 +346,7 @@
           const start=this.faces.length;
           const toolTransform=wrap(transform(toolCenter,toolAngle));
           this.screwdriver(toolTransform);
-          const opacity=(i===0?smooth(boltT/.20):1)*(i===3?1-withdraw:1);
+          const opacity=(i===0?engage:1)*(i===3?1-withdraw:1);
           this.screwdriverCheckbox(toolTransform,opacity);
           for(const face of this.faces.slice(start))face.opacity=opacity;
         }
@@ -400,19 +401,17 @@
           }
         }
       }
-      // Once cam tightening starts, only draw the engaged/approaching tool.
-      // Restoring the inventory pose between cam pairs makes it drift across
-      // the drawing while the camera rotates to the other side.
-      const tighteningStart=this.sequential ? .62 : .8;
-      if(a<.18||a>=.42&&a<tighteningStart){
+      // The resting pose belongs only to inventory. After the tabletop screws,
+      // leave the tool hidden until a cam actually needs tightening.
+      if(a<.18){
         this.partKind='screwdriver';this.partIndex=13;
         const rest=transform(toolRestCenter,-Math.PI/5,Math.PI/2);
         const start=this.faces.length;
         this.screwdriver(rest);
-        const opacity=a<.18?1-smooth((a-.16)/.02):1-smooth((a-(tighteningStart-.02))/.02);
+        const opacity=1-smooth((a-.16)/.02);
         for(const face of this.faces.slice(start))face.opacity=opacity;
         const side=visible(rest,[0,1,0])?1:-1;
-        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels&&a<tighteningStart-.02,[0,side*11.2,103]);
+        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels,[0,side*11.2,103]);
         if(this.faces.at(-1)?.el===this.labels[13])this.faces.at(-1).opacity=opacity;
       }
     }

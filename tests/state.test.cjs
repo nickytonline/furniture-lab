@@ -883,6 +883,50 @@ test('rotating bolt heads have one top surface without an overlapping shaft cap'
   }
 });
 
+test('first screw seats before the assembly screwdriver appears, including reverse scrubbing',()=>{
+  const {scene}=boot();
+  assert.ok(scene.faces.some(f=>f.kind==='screwdriver'),'included tool remains visible in inventory');
+  const frames=[];
+  for(let tick=0;tick<=100;tick++){
+    const progress=tick/100;scene.setAmount(.18+.06*progress);
+    const tool=scene.faces.filter(f=>f.kind==='screwdriver');
+    const visible=tool.some(f=>(f.opacity??1)>0);
+    if(progress<.44){
+      assert.equal(tool.length,0,'no tool geometry or interactive label precedes seating');
+    }else if(progress>.44){
+      assert.ok(visible,'driver appears after seating and stays for tightening');
+    }
+    if(visible){
+      const head=scene.faces.find(f=>f.partIndex===1&&f.stroke&&f.weight===3);
+      const tipHeight=head.points[0][2]-.15-62;
+      assert.ok(tipHeight<20,'first screw is already inserted into the tabletop');
+    }
+    frames.push(tool.map(f=>f.opacity??1));
+  }
+  for(let tick=100;tick>=0;tick--){
+    scene.setAmount(.18+.06*(tick/100));
+    assert.deepEqual(scene.faces.filter(f=>f.kind==='screwdriver').map(f=>f.opacity??1),frames[tick]);
+  }
+});
+
+test('screwdriver stays hidden after the tabletop screws until a cam needs tightening',()=>{
+  for(const sequence of ['individual','together']){
+    const {scene}=boot({sequence});
+    const end=sequence==='individual'?.62:.8;
+    for(const amount of [.42,.43,.48,.54,.56,.59,end].concat([end,.59,.56,.54,.48,.43,.42])){
+      scene.setAmount(amount);
+      assert.ok(!scene.faces.some(f=>f.kind==='screwdriver'),'preparation and leg placement do not restore the resting tool');
+      assert.ok(!scene.faces.some(f=>f.el===scene.labels[13]),'no invisible tool control remains');
+    }
+    scene.setAmount(end);scene.setCamTurns([.5,0,0,0],{index:0,progress:.5});
+    assert.ok(scene.faces.some(f=>f.kind==='screwdriver'&&(f.opacity??1)>0),'tool returns to tighten the cam');
+    scene.setCamTurns([1,0,0,0],null);
+    assert.ok(!scene.faces.some(f=>f.kind==='screwdriver'),'tool disappears again after tightening');
+    scene.setAmount(0);
+    assert.ok(scene.faces.some(f=>f.kind==='screwdriver'),'inventory still includes the screwdriver');
+  }
+});
+
 test('screws enter their holes before turning and one screwdriver stays engaged while driving',()=>{
   const {scene}=boot(),previous=new Map(),seated=new Set(),driven=new Set(),rotation=[0,0,0,0];
   let previousBlade=null;
@@ -924,7 +968,7 @@ test('screws enter their holes before turning and one screwdriver stays engaged 
       if(previousBlade&&turning===0)assert.ok(Math.hypot(...bladeDirection.map((v,i)=>v-previousBlade[i]))<1e-8,'screwdriver does not spin while traveling or withdrawing');
       previousBlade=bladeDirection;
     }
-    if(step===420)assert.equal(blades.length,1,'included tool returns to the floor after the last screw');
+    if(step===420)assert.equal(blades.length,0,'tool stays hidden after the last tabletop screw');
   }
   assert.equal(driven.size,4,'the screwdriver drives all four screws');
   scene.amount=.8;scene.build();
