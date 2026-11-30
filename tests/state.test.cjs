@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 function boot({ sequence = 'together', native = true, saved = null, blockedStorage = false, width = 720, height = 450, reducedMotion = true, viewTransitions = false } = {}) {
   const ids = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/id="([^"]+)"/g)].map(m => m[1]);
   let drawCalls = 0, lastMatrix = null, painting=false, now=0, nextFrame=0;
-  const paintMutations=[], raf=new Map();
+  const paintMutations=[], textWrites=[], raf=new Map();
   const painted = [], geometry = [];
   const windowEvents={},historyEntries=[{state:null,url:''}],transitions=[];let historyIndex=0;
   const history={get state(){return historyEntries[historyIndex].state;},pushState(state,title,url){historyEntries.splice(++historyIndex);historyEntries.push({state,url});},replaceState(state,title,url){historyEntries[historyIndex]={state,url};},
@@ -27,7 +27,7 @@ function boot({ sequence = 'together', native = true, saved = null, blockedStora
       getBoundingClientRect() { return { width, height, left:0, top:0 }; },
       scrollIntoView(options) { (this.scrollRequests ||= []).push({ ...options, focused: this.focused }); }, parentElement: { append() {} }
     };
-    return new Proxy(el,{set(target,key,value){if(painting&&['hidden','inert','textContent','innerHTML'].includes(key))paintMutations.push({id,key});target[key]=value;return true;}});
+    return new Proxy(el,{set(target,key,value){if(key==='textContent'&&id==='view-caption')textWrites.push({id,value});if(painting&&['hidden','inert','textContent','innerHTML'].includes(key))paintMutations.push({id,key});target[key]=value;return true;}});
   }
   const elements = Object.fromEntries(ids.map(id => [id, element(id)]));
   const requiredIds=[...fs.readFileSync(path.join(root,'index.html'),'utf8').matchAll(/<input id="(part-[^"]+)"[^>]*\brequired\b/g)].map(m=>m[1]);
@@ -72,10 +72,33 @@ function boot({ sequence = 'together', native = true, saved = null, blockedStora
   function click(id) { assert.equal(elements[id].disabled, false);elements[id].dispatch('click');if(id==='next'&&elements['parts-form'].reportValidity())elements['parts-form'].dispatch('submit',{preventDefault(){}}); }
   function check(id, value = true) { assert.equal(elements[id].disabled, false); elements[id].checked = value; elements[id].dispatch('change'); }
   function inventory() { ['part-top', ...[1, 2, 3, 4].map(i => `part-stud-${i}`), ...[1, 2, 3, 4].map(i => `part-leg-${i}`), ...[1, 2, 3, 4].map(i => `part-cam-${i}`), 'part-screwdriver'].forEach(id => check(id)); }
-  return { scene, flushPaint, paintMutations, history, historyEntries, transitions, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
+  return { scene, flushPaint, paintMutations, textWrites, history, historyEntries, transitions, tick(ms){now=ms;const batch=[...raf.values()];raf.clear();for(const callback of batch)callback(now);}, elements, steps, click, check, inventory, stored: () => stored, draws: () => drawCalls, context, painted, geometry, joints, panel };
 }
 
 const partIds = ['part-top', ...['stud','leg','cam'].flatMap(name=>[1,2,3,4].map(i=>`part-${name}-${i}`)), 'part-screwdriver'];
+
+test('assembly narration changes only for new actions, not frames or checklist renders',()=>{
+  for(const sequence of ['individual','together']){
+    const app=boot({sequence,reducedMotion:false});app.textWrites.length=0;
+    app.click('play');
+    for(const time of [1000,1100,3000,3100,18000,18100,24600,24700,37500,37600,43900]){
+      app.tick(time);
+      app.check('part-leg-1',!app.elements['part-leg-1'].checked);
+    }
+    assert.deepEqual(app.textWrites.map(write=>write.value),[
+      'Turn the tabletop face down','Fit the screws','Insert the cam locks',
+      sequence==='individual'?'Tighten leg 1 of 4':'Fit the legs',
+      'Rotate to the other side','Assembly complete'
+    ],'each action produces one caption mutation even when render runs again');
+    app.textWrites.length=0;
+    for(const value of [87,88,90,91]){
+      app.elements['assembly-range'].value=String(value);app.elements['assembly-range'].dispatch('input');
+    }
+    assert.deepEqual(app.textWrites.map(write=>write.value),[
+      'Rotate to the other side',sequence==='individual'?'Tighten leg 3 of 4':'Tighten the remaining cams'
+    ],'scrubbing can revisit an action without repeating it within the same phase');
+  }
+});
 
 test('default sequence secures the first pair then fits both remaining legs before rotating to tighten',()=>{
   const app=boot({sequence:'individual',reducedMotion:false}),scene=app.scene;

@@ -22,14 +22,14 @@
   if (firstIncomplete !== -1) state.completed.fill(false, firstIncomplete);
   if(resumeState)resumeState=state; state=initialState;
   const steps = [
-    { title: 'Check the parts.', description: 'Match the pieces to the parts list.', tip: 'Use a soft surface to protect the tabletop.', needs: '1 tabletop · 4 screws · 4 legs · 4 cam locks · 1 screwdriver', view: 0, caption: 'Parts' },
-    { title: 'Fit the screws.', description: 'Turn the tabletop face down. Fit four screws B into the holes.', tip: 'Leave the screw heads exposed for the cam locks.', needs: '1 tabletop · 4 screws · 1 screwdriver', view: 42, caption: 'Fit the screws' },
-    { title: 'Attach the legs.', description: 'Insert a cam lock D into each leg L. Fit each leg over its screw.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 80, caption: 'Fit the legs' },
-    { title: 'Tighten the legs.', description: 'Use the screwdriver to tighten all four cam locks. Then turn the table upright.', tip: 'Turn each cam clockwise to secure its leg.', needs: '4 cam locks · 1 screwdriver', view: 80, caption: 'Tighten the legs' }
+    { title: 'Check the parts.', description: 'Match the pieces to the parts list.', tip: 'Use a soft surface to protect the tabletop.', needs: '1 tabletop · 4 screws · 4 legs · 4 cam locks · 1 screwdriver', view: 0 },
+    { title: 'Fit the screws.', description: 'Turn the tabletop face down. Fit four screws B into the holes.', tip: 'Leave the screw heads exposed for the cam locks.', needs: '1 tabletop · 4 screws · 1 screwdriver', view: 42 },
+    { title: 'Attach the legs.', description: 'Insert a cam lock D into each leg L. Fit each leg over its screw.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 80 },
+    { title: 'Tighten the legs.', description: 'Use the screwdriver to tighten all four cam locks. Then turn the table upright.', tip: 'Turn each cam clockwise to secure its leg.', needs: '4 cam locks · 1 screwdriver', view: 80 }
   ];
   const individualSteps = [steps[0], steps[1],
-    { title: 'Prepare the legs.', description: 'Insert a cam lock D into each leg L.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 56, caption: 'Prepare the legs' },
-    { title: 'Fit and tighten the legs.', description: 'Fit and tighten the first two legs. Fit the remaining legs, rotate the table, then tighten their cam locks.', tip: 'Fit both remaining legs before rotating to reach their cams.', needs: '4 prepared legs · 1 screwdriver', view: 56, caption: 'Fit and tighten the legs' }
+    { title: 'Prepare the legs.', description: 'Insert a cam lock D into each leg L.', tip: 'Face each cam opening toward the screw hole.', needs: '4 legs · 4 cam locks', view: 56 },
+    { title: 'Fit and tighten the legs.', description: 'Fit and tighten the first two legs. Fit the remaining legs, rotate the table, then tighten their cam locks.', tip: 'Fit both remaining legs before rotating to reach their cams.', needs: '4 prepared legs · 1 screwdriver', view: 56 }
   ];
   const stepInfo=index=>(perLeg()?individualSteps:steps)[index];
   const legStarts=()=>perLeg()?[56,65,74,80]:[56,62,68,74];
@@ -132,13 +132,19 @@
       setRotation(camera,false);
     }else if(value>=99.999){camera=90;setRotation(camera,false);}
     scene.setFrame(value / 100, state.camTurns,camera,camTool); renderAssemblyLegend(); updatePlay();
+    renderCaption();
+  }
+  function renderCaption() {
+    const value=preview;
     let caption=value<1?'Parts':value<18?'Turn the tabletop face down':value<42?'Fit the screws':value<56?'Insert the cam locks':value<80?'Fit the legs':value<86?'Tighten the front cams':value<90?'Rotate to the other side':value<96?'Tighten the remaining cams':value<100?'Turn the table upright':'Assembly complete';
     if(perLeg()&&value>=56&&value<96){
       const tightening=camStarts().findIndex(start=>value>=start&&value<start+3);
       const i=tightening<0?legStarts().findLastIndex(start=>value>=start):tightening;
       caption=value>=86&&value<90?'Rotate to the other side':`${tightening<0?'Fit':'Tighten'} leg ${i+1} of 4`;
     }
-    $('view-caption').textContent=caption;
+    const status=$('view-caption');
+    // Live-region mutations should describe a new action, never another frame.
+    if(status.textContent!==caption)status.textContent=caption;
   }
   function setRotation(degrees,draw=true) {
     degrees = ((degrees + 180) % 360 + 360) % 360 - 180;
@@ -188,7 +194,7 @@
     $('inventory-status').textContent = found === parts.length ? (finding?'Everything is here. Ready to assemble!':'All 14 pieces checked.') : `${parts.length - found} ${found === parts.length - 1 ? 'piece' : 'pieces'} unchecked.`;
     $('step-counter').textContent = `STEP ${state.step + 1} OF 4`;
     $('step-title').textContent = step.title; $('step-description').textContent = step.description;
-    $('step-tip').textContent = step.tip; $('step-needs').textContent = step.needs; $('view-caption').textContent = step.caption;
+    $('step-tip').textContent = step.tip; $('step-needs').textContent = step.needs; renderCaption();
     $('progress-text').textContent = `${count} of 4 steps complete`; $('progress').value = count;
     $('progress').textContent = `${count} of 4 steps complete`;
     $('previous').disabled = state.step === 0; $('next').disabled = !canGo(state.step+1);

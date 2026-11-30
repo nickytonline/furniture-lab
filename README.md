@@ -63,6 +63,8 @@ The progress bar is named by the adjacent step-count text using `aria-labelledby
 
 Guided navigation focuses the new step heading and scrolls it into view only as far as needed, with space for its focus outline and the fixed navigation footer. Scrolling is immediate, including with reduced motion. Step history uses manual scroll restoration so Back/Forward cannot undo that focus placement. Native Chrome 158 verified Next, Previous, and Back/Forward at 500 × 806, plus Next through the view transition; the heading stayed above the footer. At 1440 × 806, an already-visible heading caused no page scroll. Regression checks cover focus-before-scroll, history navigation, reduced motion, and cancellation of stale transitions.
 
+The drawing's assembly caption is a polite, atomic status region. It updates only when the current action changes, including when scrubbing or reversing; animation frames and checklist renders do not repeat the same caption. Percentage and rotation outputs use `aria-live="off"` while retaining their visible values and slider controls. Native Chrome 158 exposed the caption as a polite status; a MutationObserver recorded one update per sampled action and none from repeated values or an unrelated checkbox change. This verifies browser semantics and update frequency, not speech delivery in a screen-reader session.
+
 ## References
 
 - [Original HTML-in-canvas form scenes](https://html-in-canvas.page/form-scenes/)
