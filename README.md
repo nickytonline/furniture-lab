@@ -2,7 +2,7 @@
 
 A buildless HTML-in-canvas furniture experiment: a small table named **TIGERTASS** (Swedish: tiger paw). Open `index.html` to build the table.
 
-The instruction-sheet presentation takes cues from [IKEA’s NÄSINGE assembly manual](https://www.ikea.com/us/en/assembly_instructions/naesinge-table-white__AA-2495115-1-100.pdf): numbered steps, illustrated parts, quantities, and minimal prose. The interface calls the cam connector fasteners “Screws,” uses shared references B for identical screws, L for legs, D for cam locks, and S1 for the included screwdriver to connect instructions to the drawing, and shows assembly status only when useful. Idle pieces have no location descriptions. The packing list pairs each reference with its quantity. Each checkbox retains its unique ID and value, with accessible names such as “Screw B, 1 of 4”; saved progress still works. Manual leg selectors use instance numbers to distinguish joints. Native inventory controls follow DOM/tab order: screwdriver, screws, cam locks, tabletop, then table legs. Internal geometry and saved-state arrays retain their original mapping.
+The instruction-sheet presentation takes cues from [IKEA’s NÄSINGE assembly manual](https://www.ikea.com/us/en/assembly_instructions/naesinge-table-white__AA-2495115-1-100.pdf): numbered steps, illustrated parts, quantities, and minimal prose. The interface calls the cam connector fasteners “Screws,” uses reference T1 for the tabletop, shared references B for identical screws, L for legs, D for cam locks, and S1 for the included screwdriver to connect instructions to the drawing, and shows assembly status only when useful. Idle pieces have no location descriptions. The packing list pairs each reference with its quantity. Each checkbox retains its unique ID and value, with accessible names such as “Screw B, 1 of 4”; saved progress still works. Manual leg selectors use instance numbers to distinguish joints. Native inventory controls follow DOM/tab order: screwdriver, screws, cam locks, tabletop, then table legs. Internal geometry and saved-state arrays retain their original mapping.
 
 ## Run
 
@@ -56,6 +56,8 @@ The label-visibility change was checked in native Chrome 158: with labels hidden
 The rotation buttons include their visible “45°” text in their accessible names: “Rotate table left 45°” and “Rotate table right 45°”. Chrome's accessibility tree confirmed both names, and a Lighthouse snapshot audit reported no label-content-name mismatch (35 passed checks, zero failed). This automated result is not a full accessibility certification.
 
 The inventory DOM order is screwdriver, screws, cam locks, tabletop, then legs. Native Chrome 158 verified that Tab follows this order with labels shown and hidden, and Space checks all 14 pieces with labels hidden. Before-and-after canvas pixel hashes and all label bounds matched at 500 × 806; only DOM order changed, not drawing positions or internal part arrays.
+
+The tabletop uses a compact, centered **T1** label with 8px vertical and 12px horizontal padding in its HTML snapshot. The packing list includes T1, and the checkbox retains the descriptive accessible name “Tabletop T1”. Native Chrome 158 screenshots at 500 × 806 and 1440 × 806 confirmed the smaller panel and unclipped text; Space still toggles the tabletop checkbox.
 
 ## References
 

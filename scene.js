@@ -270,7 +270,8 @@
       const topOrigin=labelReference([0,0,0]),topRight=labelReference([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
       // Keep the same native label alive as the board passes edge-on. The
       // usual small-face cutoff briefly removes it and invalidates hit geometry.
-      const labelWidth=topSide<0?300:400,labelHeight=topSide<0?160:220;
+      const labelScale=topSide<0?1.25:1.7;
+      const labelWidth=64*labelScale,labelHeight=56*labelScale;
       this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,true,[0,0,topSide*10.2],0);
       // Four sockets remain visible on the underside while the bolts approach.
       if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),7,'hole');
