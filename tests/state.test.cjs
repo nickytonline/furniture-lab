@@ -215,7 +215,12 @@ test('cam labels restore opaque snapshots after assembly, reversal, and label to
         assert.ok(scene.faces.some(face=>face.el===label),'each loose cam retains its label');
         assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(label.style.opacity),1,'loose cam text is fully visible');
       }
-      app.check('show-labels',false);assert.ok(!scene.faces.some(face=>face.el?.id.startsWith('label-cam-')));
+      app.check('show-labels',false);
+      for(let i=1;i<=4;i++){
+        const id=`label-cam-${i}`;
+        assert.ok(scene.faces.some(face=>face.el===app.elements[id]),'hidden cam text retains its real control');
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(app.elements[id].style.opacity),0);
+      }
       app.painted.length=0;app.check('show-labels',true);
       for(let i=1;i<=4;i++){
         const id=`label-cam-${i}`;
@@ -226,6 +231,35 @@ test('cam labels restore opaque snapshots after assembly, reversal, and label to
       app.elements['label-cam-1'].dispatch('focusout');app.check('magnify-view',false);
     }
     assert.deepEqual(app.paintMutations,[]);
+  }
+});
+
+test('hiding label text preserves controls, checked state, focus, and framing',()=>{
+  for(const native of [true,false]){
+    const app=boot({native}),scene=app.scene;
+    app.check('part-leg-1');
+    for(const amount of [0,.3,.56,.7,.92,1,0]){
+      scene.setAmount(amount);
+      const controls=()=>scene.faces.filter(face=>face.el).map(face=>({id:face.el.id,points:face.points}));
+      const visible=controls(),frame=[scene.scale,scene.ox,scene.oy];
+      app.painted.length=0;app.check('show-labels',false);
+      assert.deepEqual(controls(),visible,'only text visibility changes, including during assembly and reversal');
+      assert.deepEqual([scene.scale,scene.ox,scene.oy],frame);
+      for(const {id} of visible){
+        const label=app.elements[id];
+        assert.ok(!label.inert&&!label.hidden,'label controls remain available');
+        assert.equal(native?app.painted.findLast(p=>p.id===id).opacity:Number(label.style.opacity),0);
+      }
+      assert.equal(app.elements['part-leg-1'].checked,true);
+      app.check('show-labels',true);
+    }
+    app.check('show-labels',false);
+    const input=app.elements['part-leg-1'];input.matches=()=>true;
+    const outlined=[];scene.drawPartOutline=(part,color)=>outlined.push([part,color]);
+    app.elements['label-leg-1'].dispatch('focusin',{target:input});
+    assert.ok(outlined.some(([part,color])=>part===5&&color==='focus'),'keyboard focus remains visible without text');
+    assert.ok(outlined.some(([part,color])=>part===5&&color==='success'),'checked outline remains visible without text');
+    assert.deepEqual(app.paintMutations,[],'text visibility does not mutate native snapshots during paint');
   }
 });
 
@@ -797,7 +831,7 @@ test('hovering hardware captions highlights their associated pieces in native an
     const [clientX,clientY]=scene.project(center);
     app.check('magnify-view');app.elements.assembly.dispatch('pointermove',{clientX,clientY});app.tick(100);
     assert.equal(scene.magnifier.part,4,'magnifier recognizes hover on the associated caption');
-    drawn.length=0;app.check('show-labels',false);assert.ok(!drawn.some(([,color])=>color==='accent'),'hidden captions cannot retain hover');
+    drawn.length=0;app.check('show-labels',false);assert.ok(drawn.some(([part,color])=>part===4&&color==='accent'),'hiding text preserves hover on the same control');
     assert.ok(partIds.every(id=>!app.elements[id].checked));assert.deepEqual(app.paintMutations,[]);
   }
 });

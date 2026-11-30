@@ -271,7 +271,7 @@
       // Keep the same native label alive as the board passes edge-on. The
       // usual small-face cutoff briefly removes it and invalidates hit geometry.
       const labelWidth=topSide<0?300:400,labelHeight=topSide<0?160:220;
-      this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2],0);
+      this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,true,[0,0,topSide*10.2],0);
       // Four sockets remain visible on the underside while the bolts approach.
       if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),7,'hole');
       this.topInFront=visible(tt,[0,0,1]);
@@ -305,7 +305,7 @@
         if(seat<.999&&visible(lt,[0,0,1]))this.disk(p=>lt([p[0],p[1],legHalf+.15]),13,'hole');
         const side=visible(lt,[0,1,0])?1:-1;
         const legOrigin=lt([0,0,0]),legAlong=lt([0,0,1]),legDirection=this.raw(legAlong.map((v,j)=>v-legOrigin[j]))[0]<-.01?-1:1;
-        this.control(this.labels[5+i],lt,[-legDirection*side*28,side*(legSide+.2),legDirection>0?-195:35],[0,0,legDirection],[side*legDirection,0,0],230,56,this.showLabels,[0,side*(legSide+.2),0]);
+        this.control(this.labels[5+i],lt,[-legDirection*side*28,side*(legSide+.2),legDirection>0?-195:35],[0,0,legDirection],[side*legDirection,0,0],230,56,true,[0,side*(legSide+.2),0]);
         const bore=p=>lt([p[0],sign*(legSide+.15),boreHeight+p[1]]);
         if(visible(lt,[0,sign,0])&&cams<.999)this.disk(bore,18.5,'hole');
         // Seat the tip 1 mm inside its socket before the screwdriver turns it.
@@ -329,7 +329,7 @@
         }
         const driving=boltT>.32&&boltT<1;
         if(driving&&exposedTop>=top-.01)this.checkboxControl(this.labels[1+i],wrap(transform([bc[0],bc[1],top+.3],screwAngle)),[-8,-8,0],[1,0,0],[0,1,0],16,16);
-        if(this.showLabels&&!driving&&exposedTop>=top-.01){
+        if(!driving&&exposedTop>=top-.01){
           // A camera-facing caption sits below the whole screw, leaving its
           // head and slot clear and keeping the text upright during orbiting.
           const anchor=wrap(transform(bc))([0,0,-31]);
@@ -383,7 +383,7 @@
         this.faces.at(-1).decal=true;
         const slot=mouth+Math.PI/2;
         this.faces.push({points:[faceTransform([Math.cos(slot)*12,Math.sin(slot)*12,.2]),faceTransform([-Math.cos(slot)*12,-Math.sin(slot)*12,.2])],color:this.camTurns[i]>0&&this.camTurns[i]<1?'accent':'ink',stroke:true,weight:2.8,normal,kind:'cam',partIndex:9+i});
-        if(this.showLabels&&cams<.8)this.partCaption(this.labels[9+i],zero);
+        if(cams<.8)this.partCaption(this.labels[9+i],zero);
         if(a>=.8&&this.camButtons[i]&&!this.camButtons[i].disabled)this.control(this.camButtons[i],ct,[-21,-21,front+.3],[1,0,0],[0,1,0],42,42,true,[0,0,front+.3]);
         else if(cams>=.8)this.checkboxControl(this.labels[9+i],ct,[-16,-16,front+.3],[1,0,0],[0,1,0],32,32,true,[0,0,front+.3]);
         if(this.camTool?.index===i&&legT>=1-1e-8&&a<=.96){
@@ -411,7 +411,7 @@
         const opacity=1-smooth((a-.16)/.02);
         for(const face of this.faces.slice(start))face.opacity=opacity;
         const side=visible(rest,[0,1,0])?1:-1;
-        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,this.showLabels,[0,side*11.2,103]);
+        this.control(this.labels[13],rest,[-side*9,side*11.2,82],[0,0,1],[side,0,0],42,18,true,[0,side*11.2,103]);
         if(this.faces.at(-1)?.el===this.labels[13])this.faces.at(-1).opacity=opacity;
       }
     }
@@ -603,9 +603,10 @@
           const o=this.project(face.o),p=this.project(face.p),q=this.project(face.q);
           const matrix=[p[0]-o[0],p[1]-o[1],q[0]-o[0],q[1]-o[1],...o];
           // Keep label text in its drawable snapshot at all times. Suppress
-          // only the composited pixels on working checkbox surfaces, so the
-          // same HTML label can reappear immediately in the inventory view.
-          const labelOpacity=face.controlOnly?0:face.opacity??1;
+          // only the composited pixels for hidden text or working surfaces.
+          // Transparent controls retain native hit geometry and keyboard access;
+          // focus, hover, and checked outlines are painted independently below.
+          const labelOpacity=face.controlOnly||(!this.showLabels&&this.labels.includes(face.el))?0:face.opacity??1;
           if(this.native) {ctx.save();ctx.globalAlpha=labelOpacity;ctx.transform(...matrix);ctx.drawElementImage(face.el,0,0,face.width,face.height);ctx.restore();}
           else {face.el.style.transform=`matrix(${matrix.join(',')})`;face.el.style.opacity=String(labelOpacity);}
           ctx.globalAlpha=face.opacity??1;
