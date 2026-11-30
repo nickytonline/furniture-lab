@@ -305,14 +305,15 @@ function boot({
       return transition;
     };
   vm.createContext(context);
-  vm.runInContext(
-    fs.readFileSync(path.join(root, 'assembly-timing.js'), 'utf8'),
-    context,
-  );
-  vm.runInContext(
-    fs.readFileSync(path.join(root, 'scene.js'), 'utf8'),
-    context,
-  );
+  const scripts = [
+    ...readMarkup().matchAll(/<script src="([^"?]+)(?:\?[^"\s]*)?"[^>]*>/g),
+  ].map((match) => match[1]);
+  const controllerIndex = scripts.indexOf('table.js');
+  for (const script of scripts.slice(0, controllerIndex)) {
+    vm.runInContext(fs.readFileSync(path.join(root, script), 'utf8'), context, {
+      filename: script,
+    });
+  }
   const Renderer = context.TableScene;
   let scene;
   context.TableScene = class extends Renderer {

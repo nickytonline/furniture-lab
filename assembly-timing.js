@@ -25,7 +25,10 @@
   const fraction = (values) =>
     Object.freeze(
       Object.fromEntries(
-        Object.entries(values).map(([name, value]) => [name, (value * 10) / 1000]),
+        Object.entries(values).map(([name, value]) => [
+          name,
+          (value * 10) / 1000,
+        ]),
       ),
     );
   const legs = {
