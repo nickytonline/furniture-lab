@@ -9,9 +9,11 @@ Build a readable assembly sequence from a stable part model. Treat the mechanism
 
 ## Establish the part and joint model
 
-Inspect the target repository's instructions, renderer, timing, controller, and tests before editing. In furniture-lab, start with `AGENTS.md` and `CONTRIBUTING.md`; read `docs/tigertass.md` when changing TIGERTASS. Those paths are relative to the repository root, not this skill folder. If using this skill elsewhere, locate the equivalent sources rather than assuming these files exist.
+Inspect the target repository's instructions, renderer, timing, controller, and tests before editing. In furniture-lab, start with `AGENTS.md` and `CONTRIBUTING.md`, then inspect `scene/model.js`, `assembly-timing.js`, and the relevant behavioral tests for table-specific decisions. Those paths are relative to the repository root, not this skill folder. If using this skill elsewhere, locate the equivalent sources rather than assuming these files exist.
 
 Identify the furniture, included tools, part quantities, joint types, and intended assembly order. Ask only for missing choices that materially affect the build. Preserve the requested scope: extending one demo does not imply adding a gallery, framework, or generic engine.
+
+Default to **tools → hardware → furniture parts** in inventory lists and native checkbox DOM/tab order. Group identical items together; for example, screwdriver, screws, cam locks, tabletop, then legs. Keep this presentation order separate from mechanical assembly order and internal part arrays; changing the checklist must not change joint pairings or saved-state identities.
 
 Give each physical instance a stable ID, separate from its shared visible part reference. Four identical screws may all display B while keeping four checkbox IDs, accessible instance names, and joint associations. Define coordinate axes, dimensions, local attachment points, and parent-child transforms before animating. Do not reorder saved-state arrays to change tab order or visible layout.
 

@@ -30,7 +30,7 @@ The server runs at [localhost:3000](http://localhost:3000). No build step is nee
 
 Scripts load in the deferred order in `index.html`, share `window.Flatpack`, and retain the `window.TableScene` API. Keep classic scripts so direct `file://` use continues to work. The harness loads scripts in page order.
 
-Read [TIGERTASS behavior constraints](docs/tigertass.md) before changing the existing table. The [furniture-assembly skill](skills/furniture-assembly/SKILL.md) captures the reusable workflow for other furniture; table-specific dimensions and timing should stay local to TIGERTASS.
+The [furniture-assembly skill](skills/furniture-assembly/SKILL.md) captures the reusable workflow. Before changing TIGERTASS, inspect `scene/model.js` for dimensions and joint mappings, `assembly-timing.js` for order and pacing, and the relevant behavioral tests. Keep table-specific choices local to TIGERTASS.
 
 ## Testing changes
 
@@ -62,7 +62,7 @@ Previous documentation records native Chrome 158 checks on November 30, 2026 at 
 
 ## Pull requests
 
-Keep changes focused and explain what changed, why, and how it was tested. Update the README or behavior reference when user-visible behavior changes. Use small [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: preserve cam alignment during reversal` or `docs: clarify browser setup`.
+Keep changes focused and explain what changed, why, and how it was tested. Update the README when user-visible behavior changes. Use small [Conventional Commits](https://www.conventionalcommits.org/), such as `fix: preserve cam alignment during reversal` or `docs: clarify browser setup`.
 
 Match the existing formatting; `.prettierrc.json` contains the project settings (the existing source was formatted with Prettier 3.7.4). Avoid unrelated reformatting.
 
