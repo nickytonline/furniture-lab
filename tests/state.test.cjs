@@ -176,9 +176,10 @@ test('inventory checkboxes follow the requested native DOM order',()=>{
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const controls=[...html.matchAll(/<input id="(part-[^"]+)"[^>]*>/g)];
   assert.deepEqual(controls.map(match=>match[1]),[
-    'part-top',...[1,2,3,4].map(i=>`part-leg-${i}`),
+    'part-screwdriver',
     ...[1,2,3,4].map(i=>`part-stud-${i}`),
-    ...[1,2,3,4].map(i=>`part-cam-${i}`),'part-screwdriver'
+    ...[1,2,3,4].map(i=>`part-cam-${i}`),
+    'part-top',...[1,2,3,4].map(i=>`part-leg-${i}`)
   ]);
   for(const [markup] of controls)assert.doesNotMatch(markup,/tabindex=/,'native order needs no tabindex overrides');
 });

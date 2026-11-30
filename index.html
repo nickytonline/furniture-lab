@@ -18,14 +18,7 @@
         <div class="drawing-toolbar"><span id="view-caption">Parts</span></div>
         <form class="scene-wrap" id="parts-form" aria-label="Verify the parts">
           <canvas id="assembly" tabindex="0" layoutsubtree content="drawable" aria-label="Exploded side table with selectable pieces and green outlines for found parts" aria-describedby="scene-description rotation-help">
-            <label class="part-label tabletop-label" id="label-top" drawable><input id="part-top" name="tabletop" value="top" type="checkbox" required><span><strong>Tabletop</strong></span></label>
-            <fieldset class="canvas-group" id="legs-group" aria-describedby="legs-count">
-              <legend class="sr-only">Table legs L — 4 required</legend>
-              <label class="part-label leg-label" id="label-leg-1" drawable><strong>L</strong><input id="part-leg-1" name="legs" value="leg-1" type="checkbox" required aria-label="Leg L, 1 of 4"></label>
-              <label class="part-label leg-label" id="label-leg-2" drawable><strong>L</strong><input id="part-leg-2" name="legs" value="leg-2" type="checkbox" required aria-label="Leg L, 2 of 4"></label>
-              <label class="part-label leg-label" id="label-leg-3" drawable><strong>L</strong><input id="part-leg-3" name="legs" value="leg-3" type="checkbox" required aria-label="Leg L, 3 of 4"></label>
-              <label class="part-label leg-label" id="label-leg-4" drawable><strong>L</strong><input id="part-leg-4" name="legs" value="leg-4" type="checkbox" required aria-label="Leg L, 4 of 4"></label>
-            </fieldset>
+            <label class="part-label screwdriver-label" id="label-screwdriver" drawable><input id="part-screwdriver" name="screwdriver" value="screwdriver" type="checkbox" required aria-label="Included flat-head screwdriver S1"><span aria-hidden="true">S1</span></label>
             <fieldset class="canvas-group" id="studs-group" aria-describedby="studs-count">
               <legend class="sr-only">Screws B — 4 required</legend>
               <label class="part-label hardware-label" id="label-stud-1" drawable><input id="part-stud-1" name="studs" value="stud-1" type="checkbox" required aria-label="Screw B, 1 of 4"><span aria-hidden="true">B</span></label>
@@ -39,7 +32,14 @@
               <label class="part-label hardware-label" id="label-cam-3" drawable><input id="part-cam-3" name="cams" value="cam-3" type="checkbox" required aria-label="Cam lock D, 3 of 4"><span aria-hidden="true">D</span></label>
               <label class="part-label hardware-label" id="label-cam-4" drawable><input id="part-cam-4" name="cams" value="cam-4" type="checkbox" required aria-label="Cam lock D, 4 of 4"><span aria-hidden="true">D</span></label>
             </fieldset>
-            <label class="part-label screwdriver-label" id="label-screwdriver" drawable><input id="part-screwdriver" name="screwdriver" value="screwdriver" type="checkbox" required aria-label="Included flat-head screwdriver S1"><span aria-hidden="true">S1</span></label>
+            <label class="part-label tabletop-label" id="label-top" drawable><input id="part-top" name="tabletop" value="top" type="checkbox" required><span><strong>Tabletop</strong></span></label>
+            <fieldset class="canvas-group" id="legs-group" aria-describedby="legs-count">
+              <legend class="sr-only">Table legs L — 4 required</legend>
+              <label class="part-label leg-label" id="label-leg-1" drawable><strong>L</strong><input id="part-leg-1" name="legs" value="leg-1" type="checkbox" required aria-label="Leg L, 1 of 4"></label>
+              <label class="part-label leg-label" id="label-leg-2" drawable><strong>L</strong><input id="part-leg-2" name="legs" value="leg-2" type="checkbox" required aria-label="Leg L, 2 of 4"></label>
+              <label class="part-label leg-label" id="label-leg-3" drawable><strong>L</strong><input id="part-leg-3" name="legs" value="leg-3" type="checkbox" required aria-label="Leg L, 3 of 4"></label>
+              <label class="part-label leg-label" id="label-leg-4" drawable><strong>L</strong><input id="part-leg-4" name="legs" value="leg-4" type="checkbox" required aria-label="Leg L, 4 of 4"></label>
+            </fieldset>
             <button class="cam-turn" id="tighten-cam-1" type="button" drawable aria-label="Turn cam lock D, 1 of 4, clockwise" title="Quarter-turn cam D (1 of 4)">Turn</button>
             <button class="cam-turn" id="tighten-cam-2" type="button" drawable aria-label="Turn cam lock D, 2 of 4, clockwise" title="Quarter-turn cam D (2 of 4)">Turn</button>
             <button class="cam-turn" id="tighten-cam-3" type="button" drawable aria-label="Turn cam lock D, 3 of 4, clockwise" title="Quarter-turn cam D (3 of 4)">Turn</button>
