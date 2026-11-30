@@ -21,7 +21,7 @@ Open [localhost:3000](http://localhost:3000). Stop the server with Ctrl+C.
 
 If you use nvm, run `nvm install` in the repository to select Node 26 from `.nvmrc`.
 
-There is no build step, Docker setup, or API key. `npm start` uses Vercel's `serve` as a development-only dependency, serving the current directory on port 3000 by default. The browser app has no runtime package dependencies and uses local assets.
+There is no build step, Docker setup, or API key. `npm start` uses Vercel's `serve` as a development-only dependency, with port 3000 explicitly selected. Stop any existing server on that port first; `serve` can choose another port when it is occupied. The browser app has no runtime package dependencies and uses local assets.
 
 You can also open `index.html` directly, or use any static file server without installing npm dependencies.
 
