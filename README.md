@@ -59,6 +59,8 @@ The inventory DOM order is screwdriver, screws, cam locks, tabletop, then legs. 
 
 The tabletop uses a compact, centered **T1** label with 8px vertical and 12px horizontal padding in its HTML snapshot. The packing list includes T1, and the checkbox retains the descriptive accessible name “Tabletop T1”. Native Chrome 158 screenshots at 500 × 806 and 1440 × 806 confirmed the smaller panel and unclipped text; Space still toggles the tabletop checkbox.
 
+The progress bar is named by the adjacent step-count text using `aria-labelledby="progress-text"`. Chrome's accessibility tree verified the name and value changing from “0 of 4 steps complete” / 0 to “1 of 4 steps complete” / 1 after checking inventory. The Lighthouse snapshot audit had zero failed checks.
+
 ## References
 
 - [Original HTML-in-canvas form scenes](https://html-in-canvas.page/form-scenes/)
