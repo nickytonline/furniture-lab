@@ -328,16 +328,17 @@ test('Next clears checks through the crossfade while history restores verified i
   assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
 });
 
-test('step-two transition waits for the unchecked native canvas before fading and starting assembly',async()=>{
+test('step-two transition redraws unchecked outlines without waiting for suppressed native paint',async()=>{
   const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();app.click('next');
   const inventoryFrame=[app.scene.scale,app.scene.ox,app.scene.oy];
   const transition=app.transitions[0];assert.ok(partIds.every(id=>app.elements[id].checked),'old transition snapshot retains green checks');
-  app.elements.assembly.deferPaint=true;const before=app.draws();let painted=false;
-  const updated=transition.update().then(()=>{painted=true;});await Promise.resolve();
+  app.elements.assembly.deferPaint=true;const before=app.draws();
+  const updated=transition.update();
+  assert.equal(updated,undefined,'transition callback returns synchronously even when paint events are suppressed');
   assert.ok(partIds.every(id=>!app.elements[id].checked),'new form state is unchecked');
-  assert.equal(app.draws(),before,'native rendering has not painted the new snapshot yet');
-  assert.equal(painted,false,'view transition cannot capture a stale checked canvas');
-  app.flushPaint();await updated;assert.equal(painted,true);assert.ok(!app.scene.found.parts.some(Boolean));
+  assert.ok(app.draws()>before,'existing native label snapshots are redrawn synchronously');
+  assert.ok(!app.scene.found.parts.some(Boolean));
+  assert.ok(app.painted.slice(-14).some(p=>p.id==='label-top'),'tabletop label remains in the transition snapshot');
   assert.deepEqual([app.scene.scale,app.scene.ox,app.scene.oy],inventoryFrame,'clearing checks changes no camera geometry during the fade');
   app.tick(100);assert.equal(app.scene.amount,0,'screw fitting waits for the checked-to-unchecked fade');
   app.elements.assembly.deferPaint=false;transition.finish();await Promise.resolve();app.tick(17700);
@@ -680,12 +681,12 @@ test('assembly uses tighter stage frames without following moving screws, cams, 
     for(const angle of [0,45,90,185]){
       scene.setRotation(angle);scene.setAmount(0);const inventoryScale=scene.scale;
       scene.setAmount(.09);const openingScale=scene.scale;
-      scene.setAmount(.42);
+      scene.setAmount(.3);
       if(angle===0){
-        assert.ok(scene.scale>inventoryScale*.75,'screw fitting stays close to the inventory scale');
+        assert.ok(scene.scale>inventoryScale*.84,'screw fitting stays close to the inventory scale');
         assert.ok(scene.scale>openingScale*1.1,'the temporary flip clearance is released for screw fitting');
       }
-      for(const amounts of [[.2,.23,.27,.3,.35,.4,.42,.45,.52,.54],[.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]]){
+      for(const amounts of [[.2,.23,.27,.3,.35,.4],[.42,.45,.52,.54],[.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]]){
         scene.setAmount(amounts[0]);const frame=[scene.scale,scene.ox,scene.oy];
         for(const amount of [...amounts,...amounts.slice().reverse()]){
           scene.setAmount(amount);
@@ -831,6 +832,8 @@ test('tabletop label rotates continuously and framing stays smooth at the first 
   for(let step=1;step<180;step++){
     scene.setAmount(step/1000);
     const label=scene.faces.find(f=>f.el?.id==='label-top');
+    assert.ok(label,'tabletop label stays drawn even while its face passes edge-on');
+    assert.equal(scene.labels[0].inert,false,'the native tabletop snapshot remains interactive throughout the flip');
     if(label){
       const direction=label.p.map((v,i)=>v-label.o[i]);
       if(previous&&previous.width===label.width)assert.ok(direction.reduce((sum,v,i)=>sum+v*previous.direction[i],0)>.99,'label does not suddenly turn halfway through a visible face');

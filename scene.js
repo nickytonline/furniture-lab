@@ -111,10 +111,6 @@
         if(this.native&&this.labels.length)this.canvas.requestPaint();else this.draw();
       });
     }
-    afterNextPaint() {
-      if(!this.width||!this.height)return Promise.resolve();
-      return new Promise(resolve=>(this.paintWaiters??=[]).push(resolve));
-    }
     requestDraw() {
       this.build();
       const drawn=new Set(this.faces.filter(f=>f.el).map(f=>f.el));
@@ -222,13 +218,13 @@
         this.face([point(angle,13,bottom),point(angle,18,bottom),point(angle,18,lip),point(angle,13,lip)],'metal-dark',false,normal([-Math.sin(angle)*side,Math.cos(angle)*side,0]));
       }
     }
-    control(el,t,origin,u,v,width,height,enabled=true,sortCenter=null) {
+    control(el,t,origin,u,v,width,height,enabled=true,sortCenter=null,minFacing=.015) {
       if(!el) return;
       const o=t(origin), p=t(add(origin,u)), q=t(add(origin,v));
       const du=p.map((n,i)=>n-o[i]), dv=q.map((n,i)=>n-o[i]);
       const normal=[du[1]*dv[2]-du[2]*dv[1],du[2]*dv[0]-du[0]*dv[2],du[0]*dv[1]-du[1]*dv[0]];
       const n=this.raw(normal)[2];
-      if(!enabled||n<=.015)return;
+      if(!enabled||n<=minFacing)return;
       const points=[o,add(o,mul(du,width)),add(add(o,mul(du,width)),mul(dv,height)),add(o,mul(dv,height))];
       this.faces.push({points,el,width,height,o,p,q,kind:this.partKind,partIndex:this.partIndex,sortPoint:sortCenter?t(sortCenter):null});
     }
@@ -270,8 +266,10 @@
       // half-turn while the broad face is still fully visible.
       const labelReference=a>0&&a<.18?transform(topCenter,topSide>0?-Math.PI/6:0,topSide>0?0:Math.PI):tt;
       const topOrigin=labelReference([0,0,0]),topRight=labelReference([1,0,0]),readDirection=this.raw(topRight.map((v,i)=>v-topOrigin[i]))[0]>=0?1:-1;
+      // Keep the same native label alive as the board passes edge-on. The
+      // usual small-face cutoff briefly removes it and invalidates hit geometry.
       const labelWidth=topSide<0?300:400,labelHeight=topSide<0?160:220;
-      this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2]);
+      this.control(this.labels[0],tt,[-readDirection*labelWidth/2,-readDirection*topSide*labelHeight/2,topSide*10.2],[readDirection,0,0],[0,readDirection*topSide,0],labelWidth,labelHeight,this.showLabels,[0,0,topSide*10.2],0);
       // Four sockets remain visible on the underside while the bolts approach.
       if(flip>.5&&visible(tt,[0,0,-1]))for(const [x,y] of corners)this.disk(p=>tt([x+p[0],y+p[1],-10.12]),7,'hole');
       this.topInFront=visible(tt,[0,0,1]);
@@ -418,7 +416,7 @@
       probe.cylinder=(t,r,h)=>probe.cube(t,2*r,2*r,h);
       probe.camBarrel=(t,bottom,top)=>{if(top>bottom)probe.cylinder(p=>t(add(p,[0,0,(bottom+top)/2])),18,top-bottom);};
       probe.disk=(t,r,color)=>probe.face([[-r,-r,0],[r,-r,0],[r,r,0],[-r,r,0]].map(t),color,false);
-      const clouds={opening:[],preparation:[],legs:[],closing:[]};let inventory,complete;
+      const clouds={opening:[],screws:[],preparation:[],legs:[],closing:[]};let inventory,complete;
       for(let step=0;step<=400;step++){
         probe.amount=step/400;
         const starts=this.sequential?[.62,.71,.84,.93]:[.8,.83,.9,.93];
@@ -428,7 +426,8 @@
         probe.build();
         const points=probe.faces.filter(f=>!f.stroke&&f.opacity!==0).flatMap(f=>f.points);
         if(probe.amount<=.18)clouds.opening.push(...points);
-        if(probe.amount>=.18&&probe.amount<=.56)clouds.preparation.push(...points);
+        if(probe.amount>=.18&&probe.amount<.42)clouds.screws.push(...points);
+        if(probe.amount>=.42&&probe.amount<=.56)clouds.preparation.push(...points);
         if(probe.amount>=.56&&probe.amount<=.96)clouds.legs.push(...points);
         if(probe.amount>=.96)clouds.closing.push(...points);
         if(step===0)inventory=points;if(step===400)complete=points;
@@ -543,13 +542,15 @@
         return [Math.min(...projected.map(p=>p[0])),Math.min(...projected.map(p=>p[1])),Math.max(...projected.map(p=>p[0])),Math.max(...projected.map(p=>p[1]))];
       };
       const envelope=this.getFramingEnvelope();
-      const phaseBounds=phase=>boundsOf(envelope[phase]).map((v,i)=>v+(i<2?-8:8));
-      const opening=phaseBounds('opening'),preparation=phaseBounds('preparation'),legs=phaseBounds('legs'),closing=phaseBounds('closing');
+      // Captions extend below the small hardware bodies even when labels are toggled off.
+      const phaseBounds=phase=>boundsOf(envelope[phase]).map((v,i)=>v+(i<2?-8:i===3?30:8));
+      const opening=phaseBounds('opening'),screws=phaseBounds('screws'),preparation=phaseBounds('preparation'),legs=phaseBounds('legs'),closing=phaseBounds('closing');
       // Fit only the current operation, not every future pose of the table.
       // Each operation uses a cached envelope so moving parts cannot cause
       // camera drift. Reframe smoothly at the deliberate stage boundaries.
       let frame=mix(boundsOf(envelope.inventory),opening,smooth(this.amount/.06));
-      if(this.amount>=.18)frame=mix(opening,preparation,smooth((this.amount-.18)/.02));
+      if(this.amount>=.18)frame=mix(opening,screws,smooth((this.amount-.18)/.02));
+      if(this.amount>=.40)frame=mix(screws,preparation,smooth((this.amount-.40)/.02));
       if(this.amount>=.54)frame=mix(preparation,legs,smooth((this.amount-.54)/.02));
       if(this.amount>=.96)frame=mix(legs,closing,smooth((this.amount-.96)/.02));
       if(this.amount>.98)frame=mix(closing,boundsOf(envelope.complete),smooth((this.amount-.98)/.02));
@@ -609,7 +610,6 @@
       }
       ctx.globalAlpha=1;
       this.drawPieceHover();this.drawPieceFocus();this.drawMagnifier();
-      for(const resolve of this.paintWaiters?.splice(0)??[])resolve();
     }
   }
   window.TableScene=TableScene;

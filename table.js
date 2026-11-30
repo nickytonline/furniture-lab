@@ -196,16 +196,16 @@
     if(step>0&&state.step===0&&!partsForm.reportValidity())return;
     if(!canGo(step))return;
     stop();automated=false;const version=navigationVersion;
-    const update=(waitForPaint=false)=>{
+    const update=(drawSnapshot=false)=>{
       if(version!==navigationVersion)return;
       if(!canGo(step)){navigationVersion++;return;}
-      // The transition must capture the newly unchecked canvas, not its last
-      // checked native snapshot. Assembly still waits for the fade to finish.
-      const painted=waitForPaint?scene.afterNextPaint():undefined;
       state.step=step;if(step<2)state.manual=false;render();save();
       if(historyMode)writeStepHistory(historyMode);
       $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${stepInfo(step).title}`);
-      return painted;
+      // View transitions suppress paint events until this callback returns.
+      // Recompose the existing drawable label snapshots synchronously so the
+      // new capture has unchecked outlines without waiting for a blocked paint.
+      if(drawSnapshot)scene.draw();
     };
     const finish=()=>{if(version===navigationVersion){stepTransition=null;const target=stepView(step);if(preview!==target)animateTo(target);else renderAssemblyLegend();}};
     if(transition&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
