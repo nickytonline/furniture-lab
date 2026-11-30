@@ -45,6 +45,8 @@ The page uses the TIGERTASS title/progress area as its `<header>`, the assembly 
 - `table/`: saved-state validation and reset/undo, guided navigation/history, animation/manual playback, DOM updates, and pointer/keyboard controls. Factories share an explicit application object without duplicating state.
 - `name.js`: animated Swedish/English name and Chrome Translator integration.
 - `tokens.css`, `styles.css`: shared plain CSS.
+- `favicon.svg`: chair emoji favicon.
+- `assets/og-image.png`: 1200 × 630 native Chrome screenshot of all 14 disassembled parts, used by Open Graph and Twitter large-image cards. Social metadata uses the absolute `https://notikea.netlify.app/` base URL.
 
 Scripts load in the deferred order declared in `index.html`. They use one `window.Flatpack` namespace and retain the `window.TableScene` API. These are classic scripts so direct `file://` opening still works; no bundler, framework, or runtime package is required. Formatting is configured in `.prettierrc.json` (Prettier 3.7.4).
 
