@@ -8,7 +8,7 @@ An interactive furniture assembly experiment built with HTML, CSS, and JavaScrip
 
 ## Installation
 
-For local development, install **Node.js 22 or newer** with npm, then:
+For local development, install **Node.js 26 or newer** with npm, then:
 
 ```sh
 git clone https://github.com/nickytonline/furniture-lab.git
@@ -18,6 +18,8 @@ npm start
 ```
 
 Open [localhost:3000](http://localhost:3000). Stop the server with Ctrl+C.
+
+If you use nvm, run `nvm install` in the repository to select Node 26 from `.nvmrc`.
 
 There is no build step, Docker setup, or API key. `npm start` uses Vercel's `serve` as a development-only dependency, serving the current directory on port 3000 by default. The browser app has no runtime package dependencies and uses local assets.
 
