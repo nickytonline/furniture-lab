@@ -14,7 +14,7 @@
   const floorPoint = (x, y, h) => [(x / .86 + y / .72) / 2, (y / .72 - x / .86) / 2, h];
   const assemblyOrigin = floorPoint(-230, -200, 0);
   const toolRestCenter = floorPoint(-120, 640, 11);
-  let framingEnvelope=null;
+  const framingEnvelopes=new Map();
   function transform(center, yaw = 0, pitch = 0) {
     const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     return p => {
@@ -409,34 +409,48 @@
       }
     }
     getFramingEnvelope() {
-      if(framingEnvelope)return framingEnvelope;
+      if(framingEnvelopes.has(this.sequential))return framingEnvelopes.get(this.sequential);
       // Sample the same rigid transforms with cheap bounding solids once.
       // No DOM, drawable snapshots, picking, or paint callbacks are involved.
-      const probe=Object.assign(Object.create(TableScene.prototype),{labels:[],camButtons:[],showLabels:false,camTurns:[0,0,0,0],camTool:null,yaw:0});
+      const probe=Object.assign(Object.create(TableScene.prototype),{labels:[],camButtons:[],showLabels:false,camTurns:[0,0,0,0],camTool:null,yaw:0,sequential:this.sequential});
       probe.control=()=>{};
       probe.cube=(t,w,d,h)=>probe.face([-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>t([x*w/2,y*d/2,z*h/2])))),'wood',false);
       probe.cylinder=(t,r,h)=>probe.cube(t,2*r,2*r,h);
       probe.camBarrel=(t,bottom,top)=>{if(top>bottom)probe.cylinder(p=>t(add(p,[0,0,(bottom+top)/2])),18,top-bottom);};
       probe.disk=(t,r,color)=>probe.face([[-r,-r,0],[r,-r,0],[r,r,0],[-r,r,0]].map(t),color,false);
-      const cloud=[];let inventory,complete;
-      for(let step=0;step<=200;step++){
-        probe.amount=step/200;probe.build();
-        const points=probe.faces.filter(f=>!f.stroke).flatMap(f=>f.points);
-        cloud.push(...points);if(step===0)inventory=points;if(step===200)complete=points;
+      const clouds={opening:[],preparation:[],legs:[],closing:[]};let inventory,complete;
+      for(let step=0;step<=400;step++){
+        probe.amount=step/400;
+        const starts=this.sequential?[.62,.71,.84,.93]:[.8,.83,.9,.93];
+        const index=starts.findIndex(start=>probe.amount>=start&&probe.amount<start+.03);
+        probe.camTool=index<0?null:{index,progress:(probe.amount-starts[index])/.03};
+        probe.camTurns=starts.map(start=>smooth(((probe.amount-start)/.03-.15)/.70));
+        probe.build();
+        const points=probe.faces.filter(f=>!f.stroke&&f.opacity!==0).flatMap(f=>f.points);
+        if(probe.amount<=.18)clouds.opening.push(...points);
+        if(probe.amount>=.18&&probe.amount<=.56)clouds.preparation.push(...points);
+        if(probe.amount>=.56&&probe.amount<=.96)clouds.legs.push(...points);
+        if(probe.amount>=.96)clouds.closing.push(...points);
+        if(step===0)inventory=points;if(step===400)complete=points;
       }
       // Keep the support points for a full orbit, rather than reprojecting
       // thousands of sampled vertices on every animation frame.
-      const support=new Map();
-      for(let degrees=0;degrees<360;degrees+=10){
-        const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),limits=[Infinity,Infinity,-Infinity,-Infinity],extreme=[];
-        for(const p of cloud){
-          const x=p[0]*c-p[1]*s,y=p[0]*s+p[1]*c,sx=(x-y)*.86,sy=(x+y)*probe.elevation-p[2]*probe.verticalScale;
-          if(sx<limits[0]){limits[0]=sx;extreme[0]=p;}if(sy<limits[1]){limits[1]=sy;extreme[1]=p;}
-          if(sx>limits[2]){limits[2]=sx;extreme[2]=p;}if(sy>limits[3]){limits[3]=sy;extreme[3]=p;}
+      const envelopes={inventory,complete};
+      for(const [phase,cloud] of Object.entries(clouds)){
+        const support=new Map();
+        for(let degrees=0;degrees<360;degrees+=10){
+          const angle=degrees*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle),limits=[Infinity,Infinity,-Infinity,-Infinity],extreme=[];
+          for(const p of cloud){
+            const x=p[0]*c-p[1]*s,y=p[0]*s+p[1]*c,sx=(x-y)*.86,sy=(x+y)*probe.elevation-p[2]*probe.verticalScale;
+            if(sx<limits[0]){limits[0]=sx;extreme[0]=p;}if(sy<limits[1]){limits[1]=sy;extreme[1]=p;}
+            if(sx>limits[2]){limits[2]=sx;extreme[2]=p;}if(sy>limits[3]){limits[3]=sy;extreme[3]=p;}
+          }
+          for(const p of extreme)support.set(p.join(','),p);
         }
-        for(const p of extreme)support.set(p.join(','),p);
+        envelopes[phase]=[...support.values()];
       }
-      return framingEnvelope={inventory,complete,work:[...support.values()]};
+      framingEnvelopes.set(this.sequential,envelopes);
+      return envelopes;
     }
     drawPartOutline(part,color,width=2,gap=2) {
       const view=[this.sequential,this.amount,this.yaw,this.scale,this.ox,this.oy,this.dpr,...this.camTurns,this.camTool?.index,this.camTool?.progress].join(',');
@@ -528,13 +542,17 @@
         const projected=points.map(p=>this.raw(p));
         return [Math.min(...projected.map(p=>p[0])),Math.min(...projected.map(p=>p[1])),Math.max(...projected.map(p=>p[0])),Math.max(...projected.map(p=>p[1]))];
       };
-      const envelope=this.getFramingEnvelope(),work=boundsOf(envelope.work).map((v,i)=>v+(i<2?-20:20));
-      // Make room before the tabletop reaches the middle of its flip. A
-      // pullback lasting the whole flip lets the rising board overtake the
-      // frame, so the visibility guard zooms out, back in, and out again.
-      // Settle once, then hold through the flip and every assembly movement.
-      let frame=this.amount<.09?mix(boundsOf(envelope.inventory),work,smooth(this.amount/.09)):work;
-      if(this.amount>.96)frame=mix(work,boundsOf(envelope.complete),smooth((this.amount-.96)/.04));
+      const envelope=this.getFramingEnvelope();
+      const phaseBounds=phase=>boundsOf(envelope[phase]).map((v,i)=>v+(i<2?-8:8));
+      const opening=phaseBounds('opening'),preparation=phaseBounds('preparation'),legs=phaseBounds('legs'),closing=phaseBounds('closing');
+      // Fit only the current operation, not every future pose of the table.
+      // Each operation uses a cached envelope so moving parts cannot cause
+      // camera drift. Reframe smoothly at the deliberate stage boundaries.
+      let frame=mix(boundsOf(envelope.inventory),opening,smooth(this.amount/.06));
+      if(this.amount>=.18)frame=mix(opening,preparation,smooth((this.amount-.18)/.02));
+      if(this.amount>=.54)frame=mix(preparation,legs,smooth((this.amount-.54)/.02));
+      if(this.amount>=.96)frame=mix(legs,closing,smooth((this.amount-.96)/.02));
+      if(this.amount>.98)frame=mix(closing,boundsOf(envelope.complete),smooth((this.amount-.98)/.02));
       const visibleBounds=boundsOf(this.faces.filter(f=>!f.el).flatMap(f=>f.points));
       frame=frame.map((v,i)=>i<2?Math.min(v,visibleBounds[i]):Math.max(v,visibleBounds[i]));
       this.frameBounds=frame;

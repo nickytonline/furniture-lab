@@ -508,9 +508,9 @@ test('cam tightening changes the cam slot without spinning the leg',()=>{
 });
 
 test('fit view keeps all shapes inside the canvas during assembly and a full camera orbit',()=>{
-  for(const [width,height] of [[286,350],[366,390],[686,460],[720,520]]){
-    const app=boot({width,height});const scene=new app.context.TableScene(app.elements.assembly,{zoom:1});
-    for(const amount of [0,.1,.2,.3,.4,.5,.6,.7,.8,.9,1])for(const angle of [0,45,90,135,180,225,270,315]){
+  for(const sequence of ['individual','together'])for(const [width,height] of [[286,350],[366,390],[686,460],[720,520]]){
+    const app=boot({sequence,width,height});const scene=app.scene;
+    for(const amount of [0,.06,.09,.1,.18,.19,.2,.3,.4,.5,.54,.55,.56,.6,.7,.8,.9,.96,.97,.98,.99,1])for(const angle of [0,45,90,135,180,225,270,315]){
       scene.setRotation(angle);scene.setAmount(amount);
       for(const f of scene.faces)for(const point of f.points){const [x,y]=scene.project(point);assert.ok(x>=23&&x<=width-23);assert.ok(y>=23&&y<=height-23);}
     }
@@ -674,15 +674,36 @@ test('opening camera makes one smooth pullback and settles before the tabletop f
   }
 });
 
-test('assembly framing stays fixed while screws, cams, and legs move',()=>{
-  const {scene}=boot({width:1100,height:700});
-  for(const angle of [0,45,90,185]){
-    scene.setRotation(angle);scene.setAmount(.18);const frame=[scene.scale,scene.ox,scene.oy];
-    for(const amount of [.19,.2,.23,.24,.27,.3,.35,.4,.42,.45,.52,.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]){
-      scene.setAmount(amount);
-      assert.ok([scene.scale,scene.ox,scene.oy].every((v,i)=>Math.abs(v-frame[i])<1e-8),`piece movement must not pan or zoom the camera at ${amount}, ${angle}°`);
+test('assembly uses tighter stage frames without following moving screws, cams, or legs',()=>{
+  for(const sequence of ['individual','together']){
+    const {scene}=boot({sequence,width:1100,height:700});
+    for(const angle of [0,45,90,185]){
+      scene.setRotation(angle);scene.setAmount(0);const inventoryScale=scene.scale;
+      scene.setAmount(.09);const openingScale=scene.scale;
+      scene.setAmount(.42);
+      if(angle===0){
+        assert.ok(scene.scale>inventoryScale*.75,'screw fitting stays close to the inventory scale');
+        assert.ok(scene.scale>openingScale*1.1,'the temporary flip clearance is released for screw fitting');
+      }
+      for(const amounts of [[.2,.23,.27,.3,.35,.4,.42,.45,.52,.54],[.56,.57,.58,.6,.62,.64,.66,.68,.7,.72,.74,.76,.78,.8,.83,.86,.89,.9,.93,.96]]){
+        scene.setAmount(amounts[0]);const frame=[scene.scale,scene.ox,scene.oy];
+        for(const amount of [...amounts,...amounts.slice().reverse()]){
+          scene.setAmount(amount);
+          assert.ok([scene.scale,scene.ox,scene.oy].every((v,i)=>Math.abs(v-frame[i])<1e-8),`piece movement must not pan or zoom the stage frame at ${amount}, ${angle}°`);
+        }
+      }
     }
   }
+});
+
+test('preparing legs keeps the camera angle unchanged',()=>{
+  const app=boot({sequence:'individual',reducedMotion:false});
+  app.click('play');
+  for(const time of [17600,19000,20500,21600,24600,30600]){
+    app.tick(time);
+    assert.equal(app.elements['rotation-range'].value,'0','no small turn during preparation or the first pair');
+  }
+  app.tick(32400);assert.equal(app.elements['rotation-range'].value,'-180','rotate only to reach the second pair');
 });
 
 test('whole-piece picking finds visible surfaces of all fourteen floor parts',()=>{
@@ -997,12 +1018,12 @@ test('automatic tour tightens visible inner pair, rotates, tightens the other pa
   app.tick(27600);assert.equal(app.scene.amount,.68,'the second leg gets the same time');
   app.tick(33600);assert.equal(app.scene.amount,.8,'all four legs take twelve seconds');
   app.tick(35100);assert.equal(app.scene.camTurns[0],1);assert.equal(app.scene.camTurns[2],0);
-  app.tick(36600);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'5');
+  app.tick(36600);assert.equal(app.scene.camTurns[1],1);assert.equal(app.elements['rotation-range'].value,'0');
   assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'tool stays hidden after withdrawing from the first pair');
-  app.tick(37500);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-95)<.01);assert.equal(app.scene.camTurns[2],0);
+  app.tick(37500);assert.ok(Math.abs(Number(app.elements['rotation-range'].value)-90)<.01);assert.equal(app.scene.camTurns[2],0);
   assert.ok(!app.scene.faces.some(f=>f.kind==='screwdriver'),'camera rotation never restores the inventory tool pose');
   assert.equal(app.elements['label-screwdriver'].inert,true,'hidden tool label stays out of the tab order');
-  app.tick(38400);assert.equal(app.elements['rotation-range'].value,'-175');assert.equal(app.scene.camTurns[3],0);
+  app.tick(38400);assert.equal(app.elements['rotation-range'].value,'-180');assert.equal(app.scene.camTurns[3],0);
   app.tick(38475);
   const approachingTool=app.scene.faces.filter(f=>f.kind==='screwdriver');
   assert.ok(approachingTool.length>0&&approachingTool.every(f=>f.camOwner===2&&f.opacity>0&&f.opacity<1),'tool fades in at the next cam after rotation');

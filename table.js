@@ -61,7 +61,7 @@
   const clamp = n => Math.max(0, Math.min(1, n));
   const smooth=n=>{const t=clamp(n);return t*t*(3-2*t);};
   const camViewAngle=5;
-  const tourAngle=value=>camViewAngle*smooth((value-(perLeg()?51:65))/5)+180*smooth((value-(perLeg()?74:86))/4)-(camViewAngle+90)*smooth((value-96)/4);
+  const tourAngle=value=>180*smooth((value-(perLeg()?74:86))/4)-90*smooth((value-96)/4);
   // Give each screwdriver pass time to seat, turn, and lift away.
   const groupedTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[80,33600],[83,35100],[86,36600],[90,38400],[93,39900],[96,41400],[100,43900]];
   const individualTimeline=[[0,0],[18,2800],[42,17600],[56,21600],[62,24600],[65,26100],[71,29100],[74,30600],[78,32400],[84,35400],[87,36900],[93,39900],[96,41400],[100,43900]];
