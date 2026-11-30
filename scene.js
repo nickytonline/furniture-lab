@@ -1,10 +1,7 @@
 /* HTML-in-canvas furniture: rigid parts, orbit camera, and slotted cam locks. */
 (() => {
-  const clamp = (n) => Math.max(0, Math.min(1, n));
-  const smooth = (n) => {
-    const t = clamp(n);
-    return t * t * (3 - 2 * t);
-  };
+  const timing = window.Flatpack.timing;
+  const { unitPhase: phase, unitSpan: span, clamp, smooth, camPass } = timing;
   const motionEase = (n) => {
     const t = clamp(n);
     return t * t * t * (t * (t * 6 - 15) + 10);
@@ -194,7 +191,7 @@
     }
     partControl(part) {
       const cam =
-        part >= 9 && part <= 12 && this.amount >= 0.8
+        part >= 9 && part <= 12 && this.amount >= phase.groupedLegsFitted
           ? this.camButtons[part - 9]
           : null;
       return cam && !cam.disabled
@@ -708,8 +705,8 @@
       this.camInsertion = [];
       this.camFacing = [];
       const a = this.amount,
-        flip = smooth(a / 0.18),
-        finish = smooth((a - 0.96) / 0.04);
+        flip = smooth(a / phase.flipped),
+        finish = smooth((a - phase.camsTightened) / span.cameraTurn);
       this.elevation = 0.52;
       this.verticalScale = Math.sqrt(2 * (0.86 ** 2 - this.elevation ** 2));
       // Assemble on the tabletop's upper surface, with its underside facing up.
@@ -755,7 +752,7 @@
       // Reorienting it whenever its screen X axis changes sign causes a sudden
       // half-turn while the broad face is still fully visible.
       const labelReference =
-        a > 0 && a < 0.18
+        a > 0 && a < phase.flipped
           ? transform(topCenter, 0, topSide > 0 ? 0 : Math.PI)
           : tt;
       const topOrigin = labelReference([0, 0, 0]),
@@ -792,7 +789,7 @@
         const [cx, cz] = corners[i],
           sign = cz < 0 ? 1 : -1;
         // One tool fits the four bolts in sequence: lift, align, insert, drive.
-        const boltT = clamp((a - 0.18 - i * 0.06) / 0.06),
+        const boltT = clamp((a - phase.flipped - i * span.screw) / span.screw),
           approach = smooth((boltT - 0.12) / 0.2);
         const insert = smooth((boltT - 0.32) / 0.12),
           screw = smooth((boltT - 0.54) / 0.32);
@@ -800,16 +797,16 @@
         // driver can travel between screws without spinning in the air.
         const screwAngle =
           ((i + screw) * Math.PI * 2 * (boltInsertion - 1)) / threadPitch;
-        const legStart = this.sequential
-          ? [0.56, 0.65, 0.74, 0.8][i]
-          : 0.56 + i * 0.06;
-        const legT = clamp((a - legStart) / 0.06),
+        const legStart = timing.legStart(i, this.sequential);
+        const legT = clamp((a - legStart) / span.leg),
           lift = motionEase(legT / 0.28),
           turnLeg = motionEase((legT - 0.16) / 0.3);
         const travel = motionEase((legT - 0.38) / 0.38),
           lower = motionEase((legT - 0.7) / 0.22),
           seat = motionEase((legT - 0.92) / 0.08);
-        const cams = clamp((a - 0.42 - i * 0.012) / 0.104);
+        const cams = clamp(
+          (a - phase.screwsFitted - i * span.camStagger) / span.camInsertion,
+        );
         // Far corners go first, leaving a clear approach for each near leg.
         // Blend lifting/turning and travel/lowering without a high fly-over.
         const legStartPoint = floorPoint(380, legRow(i), legSide),
@@ -932,8 +929,8 @@
         }
         // Let the first screw reach its socket before introducing the driver.
         if (
-          a >= 0.18 + i * 0.06 &&
-          a < 0.18 + (i + 1) * 0.06 &&
+          a >= phase.flipped + i * span.screw &&
+          a < phase.flipped + (i + 1) * span.screw &&
           (i > 0 || insert === 1)
         ) {
           const [previousX, previousY] = corners[Math.max(0, i - 1)];
@@ -1033,7 +1030,11 @@
           partIndex: 9 + i,
         });
         if (cams < 0.8) this.partCaption(this.labels[9 + i], zero);
-        if (a >= 0.8 && this.camButtons[i] && !this.camButtons[i].disabled)
+        if (
+          a >= phase.groupedLegsFitted &&
+          this.camButtons[i] &&
+          !this.camButtons[i].disabled
+        )
           this.control(
             this.camButtons[i],
             ct,
@@ -1057,10 +1058,14 @@
             true,
             [0, 0, front + 0.3],
           );
-        if (this.camTool?.index === i && legT >= 1 - 1e-8 && a <= 0.96) {
+        if (
+          this.camTool?.index === i &&
+          legT >= 1 - 1e-8 &&
+          a <= phase.camsTightened
+        ) {
           const progress = this.camTool.progress;
-          const engage = smooth(progress / 0.15),
-            withdraw = smooth((progress - 0.85) / 0.15);
+          const engage = smooth(progress / camPass.engage),
+            withdraw = smooth((progress - camPass.withdraw) / camPass.engage);
           const offset = 45 * (1 - engage + withdraw),
             c = Math.cos(slot),
             s = Math.sin(slot);
@@ -1083,7 +1088,7 @@
       }
       // The resting pose belongs only to inventory. After the tabletop screws,
       // leave the tool hidden until a cam actually needs tightening.
-      if (a < 0.18) {
+      if (a < phase.flipped) {
         this.partKind = 'screwdriver';
         this.partIndex = 13;
         const rest = transform(toolRestCenter, -Math.PI / 5, Math.PI / 2);
@@ -1156,32 +1161,35 @@
         turnSize = [0, 0];
       for (let step = 0; step <= 400; step++) {
         probe.amount = step / 400;
-        const starts = this.sequential
-          ? [0.62, 0.71, 0.9, 0.93]
-          : [0.8, 0.83, 0.9, 0.93];
+        const starts = timing
+          .camStarts(this.sequential)
+          .map((start) => start / 100);
         const index = starts.findIndex(
-          (start) => probe.amount >= start && probe.amount < start + 0.03,
+          (start) => probe.amount >= start && probe.amount < start + span.cam,
         );
         probe.camTool =
           index < 0
             ? null
-            : { index, progress: (probe.amount - starts[index]) / 0.03 };
+            : { index, progress: (probe.amount - starts[index]) / span.cam };
         probe.camTurns = starts.map((start) =>
-          smooth(((probe.amount - start) / 0.03 - 0.15) / 0.7),
+          timing.camDrive((probe.amount - start) / span.cam),
         );
         probe.build();
         const points = probe.faces
           .filter((f) => !f.stroke && f.opacity !== 0)
           .flatMap((f) => f.points);
         clouds.work.push(...points);
-        const turnStart = 0.86;
-        if (probe.amount >= turnStart && probe.amount <= 0.96)
+        const turnStart = phase.secondPairTurn;
+        if (probe.amount >= turnStart && probe.amount <= phase.camsTightened)
           clouds.late.push(...points);
-        if (probe.amount >= 0.96) clouds.closing.push(...points);
+        if (probe.amount >= phase.camsTightened) clouds.closing.push(...points);
         if (probe.amount >= turnStart) {
           const angle =
-            ((180 * smooth((probe.amount - turnStart) / 0.04) -
-              90 * smooth((probe.amount - 0.96) / 0.04)) *
+            ((180 * smooth((probe.amount - turnStart) / span.cameraTurn) -
+              90 *
+                smooth(
+                  (probe.amount - phase.camsTightened) / span.cameraTurn,
+                )) *
               Math.PI) /
             180;
           const projected = points.map((p) => probe.raw(p, angle));
@@ -1463,19 +1471,19 @@
         padded = (points) =>
           points.map((v, i) => v + (i < 2 ? -8 : i === 3 ? 30 : 8));
       const reference = padded(boundsOf(envelope.work, this.framingYaw));
-      const turnStart = 0.86;
+      const turnStart = phase.secondPairTurn;
       let frame = padded(boundsOf(envelope.work));
       if (this.amount >= turnStart)
         frame = mix(
           frame,
           padded(boundsOf(envelope.late)),
-          smooth((this.amount - turnStart) / 0.04),
+          smooth((this.amount - turnStart) / span.cameraTurn),
         );
-      if (this.amount >= 0.96)
+      if (this.amount >= phase.camsTightened)
         frame = mix(
           frame,
           padded(boundsOf(envelope.closing)),
-          smooth((this.amount - 0.96) / 0.02),
+          smooth((this.amount - phase.camsTightened) / span.closingFrame),
         );
       this.frameBounds = frame;
       const [left, top, right, bottom] = frame;
@@ -1501,8 +1509,9 @@
         (availableHeight - (bottom - top) * this.scale) * 0.25 -
         top * this.scale;
       if (
-        (this.amount > turnStart && this.amount < turnStart + 0.04) ||
-        this.amount > 0.96
+        (this.amount > turnStart &&
+          this.amount < turnStart + span.cameraTurn) ||
+        this.amount > phase.camsTightened
       ) {
         const visible = boundsOf(
           this.faces
@@ -1555,7 +1564,7 @@
         // Once raised, the solid tabletop is above every other part. Painting
         // it last prevents large-face centroid sorting exposing hidden joints.
         if (
-          this.amount >= 0.18 &&
+          this.amount >= phase.flipped &&
           (a.kind === 'tabletop') !== (b.kind === 'tabletop')
         )
           return (a.kind === 'tabletop' ? 1 : -1) * (this.topInFront ? 1 : -1);

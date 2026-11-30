@@ -1,4 +1,6 @@
 (() => {
+  const timing = window.Flatpack.timing;
+  const { phase, span, clamp, smooth, camDrive, tourAngle } = timing;
   const $ = (id) => document.getElementById(id);
   const sequential =
     new URLSearchParams(window.location.search).get('sequence') !== 'together';
@@ -94,7 +96,7 @@
         'Turn the tabletop face down. Fit four screws B into the holes.',
       tip: 'Leave the screw heads exposed for the cam locks.',
       needs: '1 tabletop · 4 screws · 1 screwdriver',
-      view: 42,
+      view: phase.screwsFitted,
     },
     {
       title: 'Attach the legs.',
@@ -102,7 +104,7 @@
         'Insert a cam lock D into each leg L. Fit each leg over its screw.',
       tip: 'Face each cam opening toward the screw hole.',
       needs: '4 legs · 4 cam locks',
-      view: 80,
+      view: phase.groupedLegsFitted,
     },
     {
       title: 'Tighten the legs.',
@@ -110,7 +112,7 @@
         'Use the screwdriver to tighten all four cam locks. Then turn the table upright.',
       tip: 'Turn each cam clockwise to secure its leg.',
       needs: '4 cam locks · 1 screwdriver',
-      view: 80,
+      view: phase.groupedLegsFitted,
     },
   ];
   const individualSteps = [
@@ -121,7 +123,7 @@
       description: 'Insert a cam lock D into each leg L.',
       tip: 'Face each cam opening toward the screw hole.',
       needs: '4 legs · 4 cam locks',
-      view: 56,
+      view: phase.camsInserted,
     },
     {
       title: 'Fit and tighten the legs.',
@@ -129,12 +131,12 @@
         'Fit and tighten the first two legs. Fit the remaining legs, rotate the table, then tighten their cam locks.',
       tip: 'Fit both remaining legs before rotating to reach their cams.',
       needs: '4 prepared legs · 1 screwdriver',
-      view: 56,
+      view: phase.camsInserted,
     },
   ];
   const stepInfo = (index) => (perLeg() ? individualSteps : steps)[index];
-  const legStarts = () => (perLeg() ? [56, 65, 74, 80] : [56, 62, 68, 74]);
-  const camStarts = () => (perLeg() ? [62, 71, 90, 93] : [80, 83, 90, 93]);
+  const legStarts = () => timing.legStarts(perLeg());
+  const camStarts = () => timing.camStarts(perLeg());
   const parts = [
     $('part-top'),
     ...[1, 2, 3, 4].map((i) => $(`part-stud-${i}`)),
@@ -211,8 +213,10 @@
       false,
       false,
     ];
-    completed[1] = completed[0] && preview >= 42;
-    completed[2] = completed[1] && preview >= (perLeg() ? 56 : 80);
+    completed[1] = completed[0] && preview >= phase.screwsFitted;
+    completed[2] =
+      completed[1] &&
+      preview >= (perLeg() ? phase.camsInserted : phase.groupedLegsFitted);
     completed[3] =
       completed[2] &&
       state.camTurns.every((value) => value >= 0.999) &&
@@ -235,57 +239,9 @@
           : '<span aria-hidden="true">▶</span> Assemble';
     if ($('play').innerHTML !== html) $('play').innerHTML = html;
   }
-  const clamp = (n) => Math.max(0, Math.min(1, n));
-  const smooth = (n) => {
-    const t = clamp(n);
-    return t * t * (3 - 2 * t);
-  };
   const camViewAngle = 5;
-  const tourAngle = (value) =>
-    180 * smooth((value - 86) / 4) - 90 * smooth((value - 96) / 4);
-  // Give each screwdriver pass time to seat, turn, and lift away.
-  const groupedTimeline = [
-    [0, 0],
-    [18, 2800],
-    [42, 17600],
-    [56, 21600],
-    [80, 33600],
-    [83, 35100],
-    [86, 36600],
-    [90, 38400],
-    [93, 39900],
-    [96, 41400],
-    [100, 43900],
-  ];
-  const individualTimeline = [
-    [0, 0],
-    [18, 2800],
-    [42, 17600],
-    [56, 21600],
-    [62, 24600],
-    [65, 26100],
-    [71, 29100],
-    [74, 30600],
-    [80, 33600],
-    [86, 36600],
-    [90, 38400],
-    [93, 39900],
-    [96, 41400],
-    [100, 43900],
-  ];
-  const camDrive = (progress) => smooth((progress - 0.15) / 0.7);
-  function mapTimeline(value, inverse = false) {
-    const timeline = perLeg() ? individualTimeline : groupedTimeline;
-    const x = inverse ? 1 : 0,
-      y = 1 - x;
-    for (let i = 1; i < timeline.length; i++)
-      if (value <= timeline[i][x]) {
-        const a = timeline[i - 1],
-          b = timeline[i];
-        return a[y] + (b[y] - a[y]) * clamp((value - a[x]) / (b[x] - a[x]));
-      }
-    return timeline.at(-1)[y];
-  }
+  const mapTimeline = (value, inverse = false) =>
+    timing.mapTimeline(value, perLeg(), inverse);
   function renderManual() {
     $('manual-controls').hidden = !state.manual || state.step !== 3;
     const locked = state.camTurns.filter((v) => v >= 0.999).length;
@@ -298,7 +254,7 @@
     $('tighten-selected').disabled =
       state.step !== 3 ||
       !state.completed[0] ||
-      preview < 80 ||
+      preview < phase.groupedLegsFitted ||
       state.camTurns[state.selectedJoint] >= 0.999 ||
       jointFrame !== null;
     document
@@ -313,7 +269,7 @@
         !state.manual ||
         state.step !== 3 ||
         !state.completed[0] ||
-        preview < 80 ||
+        preview < phase.groupedLegsFitted ||
         state.camTurns[i] >= 0.999 ||
         jointFrame !== null;
       if (button.disabled !== disabled) {
@@ -331,13 +287,13 @@
   function renderAssemblyLegend() {
     const locked = state.camTurns.filter((v) => v >= 0.999).length;
     const milestones = {
-      top: 18,
-      studs: 42,
-      legs: perLeg() ? 86 : 80,
-      cams: 96,
+      top: phase.flipped,
+      studs: phase.screwsFitted,
+      legs: perLeg() ? phase.secondPairTurn : phase.groupedLegsFitted,
+      cams: phase.camsTightened,
     };
     const fitted = legStarts().filter(
-      (start) => preview >= start + 6 - 1e-8,
+      (start) => preview >= start + span.leg - 1e-8,
     ).length;
     for (const name of Object.keys(milestones)) {
       const connected =
@@ -349,34 +305,39 @@
           : 'waiting';
     }
     $('studs-assembly').textContent =
-      preview >= 42
+      preview >= phase.screwsFitted
         ? '4 / 4 fitted'
-        : preview > 18
+        : preview > phase.flipped
           ? 'Fitting…'
           : 'Cam connector';
-    $('legs-assembly').textContent = preview > 56 ? `${fitted} / 4 fitted` : '';
+    $('legs-assembly').textContent =
+      preview > phase.camsInserted ? `${fitted} / 4 fitted` : '';
     $('top-assembly').textContent =
       preview >= 100
         ? 'Upright'
-        : preview >= 18
+        : preview >= phase.flipped
           ? 'Face down'
           : preview > 0
             ? 'Turning…'
             : '';
     $('cams-assembly').textContent =
-      preview < 42
+      preview < phase.screwsFitted
         ? ''
-        : preview < 56
+        : preview < phase.camsInserted
           ? 'Inserting…'
           : preview < camStarts()[0]
             ? 'Inserted'
             : `${locked} / 4 tightened`;
     $('screwdriver-assembly').textContent =
-      (preview >= 18 && preview < 42) || scene.camTool
+      (preview >= phase.flipped && preview < phase.screwsFitted) ||
+      scene.camTool
         ? 'In use'
         : 'Flat-head · included';
     $('inventory-screwdriver').dataset.assembly =
-      (preview >= 18 && preview < 42) || scene.camTool ? 'active' : 'waiting';
+      (preview >= phase.flipped && preview < phase.screwsFitted) ||
+      scene.camTool
+        ? 'active'
+        : 'waiting';
     renderManual();
   }
   function setPreview(value) {
@@ -384,15 +345,22 @@
     let camTool = null;
     if (!state.manual) {
       const starts = camStarts();
-      state.camTurns = starts.map((start) => camDrive((value - start) / 3));
+      state.camTurns = starts.map((start) =>
+        camDrive((value - start) / span.cam),
+      );
       const index = starts.findIndex(
-        (start) => value >= start && value < start + 3,
+        (start) => value >= start && value < start + span.cam,
       );
       if (index !== -1)
-        camTool = { index, progress: (value - starts[index]) / 3 };
+        camTool = { index, progress: (value - starts[index]) / span.cam };
     }
     const stepsChanged = validateSteps();
-    if (perLeg() && automated && value >= 56 && state.step < 3) {
+    if (
+      perLeg() &&
+      automated &&
+      value >= phase.camsInserted &&
+      state.step < 3
+    ) {
       state.step = 3;
       writeStepHistory();
       render();
@@ -412,7 +380,9 @@
     if (tourStart) {
       if (state.manual) {
         const delta = ((90 - tourStart.angle + 540) % 360) - 180;
-        camera = tourStart.angle + delta * smooth((value - 96) / 4);
+        camera =
+          tourStart.angle +
+          delta * smooth((value - phase.camsTightened) / span.cameraTurn);
       } else {
         const settle = smooth(Math.abs(value - tourStart.value) / 8);
         camera = tourAngle(value) + tourStart.offset * (1 - settle);
@@ -432,33 +402,37 @@
     let caption =
       value < 1
         ? 'Parts'
-        : value < 18
+        : value < phase.flipped
           ? 'Turn the tabletop face down'
-          : value < 42
+          : value < phase.screwsFitted
             ? 'Fit the screws'
-            : value < 56
+            : value < phase.camsInserted
               ? 'Insert the cam locks'
-              : value < 80
+              : value < phase.groupedLegsFitted
                 ? 'Fit the legs'
-                : value < 86
+                : value < phase.secondPairTurn
                   ? 'Tighten the front cams'
-                  : value < 90
+                  : value < phase.secondPairFacing
                     ? 'Rotate to the other side'
-                    : value < 96
+                    : value < phase.camsTightened
                       ? 'Tighten the remaining cams'
                       : value < 100
                         ? 'Turn the table upright'
                         : 'Assembly complete';
-    if (perLeg() && value >= 56 && value < 96) {
+    if (
+      perLeg() &&
+      value >= phase.camsInserted &&
+      value < phase.camsTightened
+    ) {
       const tightening = camStarts().findIndex(
-        (start) => value >= start && value < start + 3,
+        (start) => value >= start && value < start + span.cam,
       );
       const i =
         tightening < 0
           ? legStarts().findLastIndex((start) => value >= start)
           : tightening;
       caption =
-        value >= 86 && value < 90
+        value >= phase.secondPairTurn && value < phase.secondPairFacing
           ? 'Rotate to the other side'
           : `${tightening < 0 ? 'Fit' : 'Tighten'} leg ${i + 1} of 4`;
     }
@@ -480,7 +454,7 @@
   function turnCam(index) {
     if (
       state.step !== 3 ||
-      preview < 80 ||
+      preview < phase.groupedLegsFitted ||
       !state.completed[0] ||
       state.camTurns[index] >= 0.999 ||
       jointFrame !== null
@@ -510,7 +484,7 @@
       return;
     }
     function tick(now) {
-      const t = Math.min(1, (now - started) / 900);
+      const t = Math.min(1, (now - started) / timing.manualCamDuration);
       update(from + (target - from) * camDrive(t), t);
       if (t < 1) jointFrame = requestAnimationFrame(tick);
       else {
@@ -537,7 +511,10 @@
     const fromTime = mapTimeline(preview),
       toTime = mapTimeline(target),
       started = performance.now(),
-      duration = Math.max(300, Math.abs(toTime - fromTime));
+      duration = Math.max(
+        timing.minimumPlaybackDuration,
+        Math.abs(toTime - fromTime),
+      );
     function tick(now) {
       const t = Math.min(1, (now - started) / duration);
       setPreview(mapTimeline(fromTime + (toTime - fromTime) * t, true));
@@ -746,7 +723,7 @@
     state.step = 2;
     writeStepHistory('push');
     render();
-    animateTo(80);
+    animateTo(phase.groupedLegsFitted);
     selectJoint(0);
   });
   const canvas = $('assembly');
@@ -867,12 +844,12 @@
       : state.step === 0
         ? 0
         : state.step === 1
-          ? 42
+          ? phase.screwsFitted
           : state.step === 2
             ? stepInfo(2).view
             : perLeg() || state.camTurns.every((v) => v >= 0.999)
               ? 100
-              : 80;
+              : phase.groupedLegsFitted;
     if (automated) state.manual = false;
     setPreview(Math.min(limit, Number(event.target.value)));
   });
@@ -953,6 +930,8 @@
   );
   render();
   setRotation(0);
-  setPreview(state.manual ? 80 : stepInfo(state.step).view);
+  setPreview(
+    state.manual ? phase.groupedLegsFitted : stepInfo(state.step).view,
+  );
   writeStepHistory();
 })();

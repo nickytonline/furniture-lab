@@ -306,6 +306,10 @@ function boot({
     };
   vm.createContext(context);
   vm.runInContext(
+    fs.readFileSync(path.join(root, 'assembly-timing.js'), 'utf8'),
+    context,
+  );
+  vm.runInContext(
     fs.readFileSync(path.join(root, 'scene.js'), 'utf8'),
     context,
   );
