@@ -32,6 +32,8 @@ Every visit starts unchecked. Older 13-piece saves remain available in the group
 
 The **Part labels** checkbox changes only the visibility of label text. Hidden labels keep their real checkbox controls, accessible names, tab order, pointer targets, and focus/hover/checked outlines. Native rendering composites these label surfaces transparently; the HTML snapshots remain intact. The overlay fallback likewise retains controls with transparent labels.
 
+The page uses the TIGERTASS title/progress area as its `<header>`, the assembly content as a single `<main>`, and the fixed step-navigation bar as its `<footer>`. The footer retains a named navigation landmark. Chrome confirmed all three page landmarks and unchanged layout bounds at 500 × 806 and 1440 × 806.
+
 ## Source
 
 - `index.html`: furniture demo, booklet, grouped native form controls, and packing list.

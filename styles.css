@@ -43,8 +43,6 @@ h1, h2 { font-family: var(--font-display); font-style: normal; line-height: 1.12
 .button:active:not(:disabled) { transform: translateY(1px); }
 @media (hover: hover) { .button:hover:not(:disabled) { filter: brightness(.94); } .site-header a:hover, .text-button:hover { text-decoration: underline; } .demo-entry:hover .demo-copy h2 { color: var(--color-accent); } }
 .collection-note { font-size: 14px; color: var(--color-muted); padding: 28px 0; }
-footer { max-width: 1320px; padding: 24px; margin: 24px auto 0; border-top: 1px solid var(--color-rule); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; color: var(--color-muted); font-size: 12px; }
-footer a { text-decoration: none; font-weight: 700; }
 .page-heading { display: flex; flex-direction: column; gap: 24px; margin-bottom: 32px; }
 .page-heading h1 { font-size: clamp(32px, 4vw, 48px); margin: 12px 0; }
 .name-heading button { display: grid; perspective: 600px; padding: 0; border: 0; background: transparent; color: var(--color-ink); font: inherit; font-weight: inherit; letter-spacing: inherit; line-height: inherit; text-align: start; max-width: 100%; }
