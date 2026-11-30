@@ -252,6 +252,7 @@ input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(-
 .step-nav button { width: 32px; height: 32px; }
 .step-content { min-height: 0; }
 .step-content h2 { font-size: 23px; margin: 6px 0 10px; }
+#step-title { scroll-margin-block: 8px; }
 #step-description { font-size: 13px; line-height: 1.5; }
 .instruction-note { margin: 12px 0; padding: 10px 0; font-size: 12px; }
 .needed { margin: 12px 0; }

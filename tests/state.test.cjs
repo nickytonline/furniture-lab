@@ -25,7 +25,7 @@ function boot({ sequence = 'together', native = true, saved = null, blockedStora
       setPointerCapture(){this.captured=true;},hasPointerCapture(){return this.captured;},releasePointerCapture(){this.captured=false;},
       setAttribute(name, value) { this[name] = value; }, removeAttribute(name) { delete this[name]; },
       getBoundingClientRect() { return { width, height, left:0, top:0 }; },
-      scrollIntoView() {}, parentElement: { append() {} }
+      scrollIntoView(options) { (this.scrollRequests ||= []).push({ ...options, focused: this.focused }); }, parentElement: { append() {} }
     };
     return new Proxy(el,{set(target,key,value){if(painting&&['hidden','inert','textContent','innerHTML'].includes(key))paintMutations.push({id,key});target[key]=value;return true;}});
   }
@@ -373,6 +373,7 @@ test('required parts block later steps and scrubbing until Next or explicit auto
 
 test('Next clears checks through the crossfade while history restores verified inventory',async()=>{
   const app=boot({reducedMotion:false,viewTransitions:true});app.inventory();
+  assert.equal(app.history.scrollRestoration,'manual','browser history cannot undo the focused-heading scroll');
   assert.equal(app.transitions.length,0,'checking the last item does not start a transition');
   app.click('next');assert.equal(app.transitions.length,1);
   assert.ok(partIds.every(id=>app.elements[id].checked),'old snapshot retains the found pieces');
@@ -381,6 +382,11 @@ test('Next clears checks through the crossfade while history restores verified i
   assert.equal(app.historyEntries[1].url,'#step-2');assert.equal(app.scene.amount,0);
   assert.ok(partIds.every(id=>!app.elements[id].checked));assert.ok(!app.scene.found.parts.some(Boolean));
   assert.equal(app.elements['step-title'].focused,true);
+  const heading=app.elements['step-title'];
+  assert.equal(heading.scrollRequests.length,1,'Next reveals the newly focused step heading');
+  assert.equal(heading.scrollRequests[0].focused,true,'focus moves before revealing the heading');
+  assert.equal(heading.scrollRequests[0].block,'nearest','visible headings need no unnecessary recentering');
+  assert.equal(heading.scrollRequests[0].behavior,'instant','revealing focus does not add scroll animation');
   app.tick(100);assert.equal(app.scene.amount,0,'assembly waits for the crossfade');
   transition.finish();await Promise.resolve();app.tick(17700);
   assert.equal(app.scene.amount,.42);assert.equal(app.elements.next.disabled,false);
@@ -388,8 +394,10 @@ test('Next clears checks through the crossfade while history restores verified i
   assert.equal(app.history.state.flatpackStep,0);assert.equal(app.scene.amount,0);
   assert.ok(partIds.every(id=>app.elements[id].checked&&!app.elements[id].disabled));
   assert.equal(app.historyEntries.length,2,'Back does not push an extra entry');
+  assert.equal(heading.scrollRequests.length,2,'Back also reveals the focused heading');
   app.history.forward();app.transitions[2].update();app.transitions[2].finish();await Promise.resolve();
   assert.equal(app.history.state.flatpackStep,1);assert.equal(app.historyEntries.length,2);
+  assert.equal(heading.scrollRequests.length,3,'Forward also reveals the focused heading');
 });
 
 test('step-two transition redraws unchecked outlines without waiting for suppressed native paint',async()=>{
@@ -413,6 +421,7 @@ test('step-two transition redraws unchecked outlines without waiting for suppres
 test('reduced motion skips view transitions and incomplete inventory blocks history Forward',()=>{
   const app=boot({viewTransitions:true});app.inventory();app.click('next');
   assert.equal(app.transitions.length,0);assert.equal(app.scene.amount,.42);
+  assert.equal(app.elements['step-title'].scrollRequests[0].behavior,'instant','reduced motion still reveals the heading immediately');
   app.history.back();app.check('part-cam-4',false);app.history.forward();
   assert.equal(app.history.state.flatpackStep,0);assert.equal(app.elements.next.disabled,true);
   assert.equal(app.elements['parts-form'].checkValidity(),false);
@@ -423,6 +432,7 @@ test('reset cancels a pending step transition without stale navigation or animat
   const transition=app.transitions[0];app.click('reset');transition.update();transition.finish();await Promise.resolve();app.tick(50000);
   assert.equal(app.history.state.flatpackStep,0);assert.equal(app.historyEntries.length,1);
   assert.equal(app.scene.amount,0);assert.equal(app.elements.progress.value,0);
+  assert.equal(app.elements['step-title'].scrollRequests,undefined,'cancelled navigation never scrolls to a stale heading');
 });
 
 test('steps validate attachment and tightening without a completion checkbox',()=>{

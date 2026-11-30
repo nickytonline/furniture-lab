@@ -45,7 +45,12 @@
   function stop() { navigationVersion++;stepTransition?.skipTransition();stepTransition=null;if (frame !== null) cancelAnimationFrame(frame); frame = null; tourStart=null; if (jointFrame !== null) cancelAnimationFrame(jointFrame); jointFrame = null; updatePlay(); }
   const canGo=step=>Number.isInteger(step)&&step>=0&&step<steps.length&&(step===0||((state.step!==0||partsForm.checkValidity())&&state.completed.slice(0,step).every(Boolean)));
   function writeStepHistory(mode='replace') {
-    try { window.history[`${mode}State`]({...window.history.state,flatpackStep:state.step},'',`#step-${state.step+1}`); }
+    try {
+      // Step navigation owns focus and its scroll position, including Back and
+      // Forward. Browser restoration must not move that heading offscreen again.
+      window.history.scrollRestoration='manual';
+      window.history[`${mode}State`]({...window.history.state,flatpackStep:state.step},'',`#step-${state.step+1}`);
+    }
     catch { /* Navigation still works when browser history is unavailable. */ }
   }
   function validateSteps() {
@@ -202,7 +207,12 @@
       if(!canGo(step)){navigationVersion++;return;}
       state.step=step;if(step<2)state.manual=false;render();save();
       if(historyMode)writeStepHistory(historyMode);
-      $('step-title').focus({preventScroll:true});announce(`Step ${step+1}: ${stepInfo(step).title}`);
+      const heading=$('step-title');
+      heading.focus({preventScroll:true});
+      // Reveal focus in the page and any nested guide scroller. Nearest keeps
+      // visible headings steady; root scroll-padding clears the fixed footer.
+      heading.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+      announce(`Step ${step+1}: ${stepInfo(step).title}`);
       // View transitions suppress paint events until this callback returns.
       // Recompose the existing drawable label snapshots synchronously so the
       // new capture has unchecked outlines without waiting for a blocked paint.

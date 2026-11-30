@@ -61,6 +61,8 @@ The tabletop uses a compact, centered **T1** label with 8px vertical and 12px ho
 
 The progress bar is named by the adjacent step-count text using `aria-labelledby="progress-text"`. Chrome's accessibility tree verified the name and value changing from “0 of 4 steps complete” / 0 to “1 of 4 steps complete” / 1 after checking inventory. The Lighthouse snapshot audit had zero failed checks.
 
+Guided navigation focuses the new step heading and scrolls it into view only as far as needed, with space for its focus outline and the fixed navigation footer. Scrolling is immediate, including with reduced motion. Step history uses manual scroll restoration so Back/Forward cannot undo that focus placement. Native Chrome 158 verified Next, Previous, and Back/Forward at 500 × 806, plus Next through the view transition; the heading stayed above the footer. At 1440 × 806, an already-visible heading caused no page scroll. Regression checks cover focus-before-scroll, history navigation, reduced motion, and cancellation of stale transitions.
+
 ## References
 
 - [Original HTML-in-canvas form scenes](https://html-in-canvas.page/form-scenes/)
