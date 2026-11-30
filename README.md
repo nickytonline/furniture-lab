@@ -53,6 +53,8 @@ Geometry-only renders were inspected separately to correct solid faces, upright 
 
 The label-visibility change was checked in native Chrome 158: with labels hidden at 500 × 806, Tab reached all 14 inventory checkboxes in DOM order and Space checked each one, enabling Next. A screenshot confirmed hidden text with visible green checked outlines and the blue keyboard-focus outline. At 1440 × 806, turning labels back on restored their text without changing checked state. The 74-test suite also covers retained control geometry, framing, and outlines in native and fallback modes through assembly and reversal. This focused check did not include a screen-reader session.
 
+The rotation buttons include their visible “45°” text in their accessible names: “Rotate table left 45°” and “Rotate table right 45°”. Chrome's accessibility tree confirmed both names, and a Lighthouse snapshot audit reported no label-content-name mismatch (35 passed checks, zero failed). This automated result is not a full accessibility certification.
+
 ## References
 
 - [Original HTML-in-canvas form scenes](https://html-in-canvas.page/form-scenes/)
