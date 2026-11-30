@@ -18,7 +18,6 @@ The server runs at [localhost:3000](http://localhost:3000). No build step is nee
 | Location | Responsibility |
 | --- | --- |
 | `index.html` | Main demo, forms, real checkboxes, packing list, and guided instructions |
-| `table.html` | Compatibility redirect |
 | `assembly-timing.js` | Shared phase landmarks, leg/cam schedules, easing, and playback timelines |
 | `scene.js` | Scene lifecycle, public state updates, and depth-ordered painting |
 | `scene/` | Math, dimensions, geometry, poses, camera, native HTML surfaces, and effects |
