@@ -226,6 +226,25 @@
   BookcaseScene.prototype.partControl = function partControl(part) {
     return this.labels[part]?.querySelector?.('input') || this.labels[part];
   };
+  // Compact camera-facing captions matching #furniture-hyllbjorn .hardware-label.
+  BookcaseScene.prototype.partCaption = function partCaption(el, anchor) {
+    const { add, mul } = window.Flatpack.math;
+    const c = Math.cos(this.yaw),
+      s = Math.sin(this.yaw);
+    const right = [(c - s) / (2 * 0.86), -(s + c) / (2 * 0.86), 0],
+      down = [0, 0, -1 / this.verticalScale];
+    const solids = this.faces.filter(
+      (f) => f.partIndex === this.partIndex && !f.el && !f.stroke,
+    );
+    const bottomY = solids.length
+      ? Math.max(...solids.flatMap((f) => f.points.map((p) => this.raw(p)[1])))
+      : this.raw(anchor)[1];
+    const origin = add(
+      anchor,
+      add(mul(right, -16), mul(down, bottomY - this.raw(anchor)[1] + 4)),
+    );
+    this.control(el, (p) => p, origin, right, down, 32, 20, true, anchor);
+  };
   BookcaseScene.prototype.prepareControls = function prepareControls() {
     const drawn = new Set(this.faces.filter((f) => f.el).map((f) => f.el));
     for (const el of [...this.labels.filter(Boolean), ...this.camButtons]) {
@@ -234,7 +253,12 @@
         if (el.inert !== !shown) el.inert = !shown;
         if (!shown && typeof this.canvas.clearElementGeometry === 'function')
           this.canvas.clearElementGeometry(el);
-      } else el.hidden = !shown;
+      } else {
+        // Hide fully when Part labels is off so empty boxes do not linger.
+        el.hidden = !shown || !this.showLabels;
+        if (!this.showLabels) el.style.opacity = '0';
+        else if (shown) el.style.opacity = '';
+      }
     }
   };
 

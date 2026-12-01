@@ -45,7 +45,7 @@
       name="twitter:image:alt"
       content="Disassembled TIGERTASS side table: a tabletop, four legs, four screws, four cam locks, and a screwdriver, each labeled by part reference."
     />
-    <link rel="stylesheet" href="styles.css?v=20" />
+    <link rel="stylesheet" href="styles.css?v=21" />
     <script src="assembly-timing.js?v=20261130-refactor1" defer></script>
     <script src="scene/math.js?v=20261130-refactor1" defer></script>
     <script src="scene/model.js?v=20261130-refactor1" defer></script>
@@ -61,12 +61,12 @@
     <script src="table/playback.js?v=20261130-refactor1" defer></script>
     <script src="table/interactions.js?v=20261130-refactor1" defer></script>
     <script src="table.js?v=20261130-refactor1" defer></script
-    >    <script src="bookcase-timing.js?v=20261130-hyll4" defer></script>
-    <script src="bookcase/model.js?v=20261130-hyll4" defer></script>
-    <script src="bookcase/poses.js?v=20261130-hyll4" defer></script>
-    <script src="bookcase/scene.js?v=20261130-hyll4" defer></script>
-    <script src="bookcase/app.js?v=20261130-hyll4" defer></script>
-    <script src="furniture.js?v=20261130-hyll4" defer></script>
+    >    <script src="bookcase-timing.js?v=20261130-hyll5" defer></script>
+    <script src="bookcase/model.js?v=20261130-hyll5" defer></script>
+    <script src="bookcase/poses.js?v=20261130-hyll5" defer></script>
+    <script src="bookcase/scene.js?v=20261130-hyll5" defer></script>
+    <script src="bookcase/app.js?v=20261130-hyll5" defer></script>
+    <script src="furniture.js?v=20261130-hyll5" defer></script>
     <script src="name.js?v=9" defer></script>
   </head>
   <body>
@@ -1271,22 +1271,37 @@
                 aria-label="Drawing options"
               >
                 <label class="toggle" title="Magnifier"
-                  ><input type="checkbox" id="book-magnify-view" /><span
-                    class="drawing-option-label"
-                    >Magnifier</span
-                  ></label
+                  ><input type="checkbox" id="book-magnify-view" /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <circle cx="10" cy="10" r="6"></circle>
+                    <path d="m15 15 6 6"></path></svg
+                  ><span class="drawing-option-label">Magnifier</span></label
                 >
                 <label class="toggle" title="Part labels"
-                  ><input type="checkbox" id="book-show-labels" checked /><span
-                    class="drawing-option-label"
-                    >Part labels</span
-                  ></label
+                  ><input type="checkbox" id="book-show-labels" checked /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M4 8V4h16v4M12 4v16M8 20h8"></path></svg
+                  ><span class="drawing-option-label">Part labels</span></label
                 >
                 <label class="toggle" title="Check all"
-                  ><input type="checkbox" id="book-check-all" /><span
-                    class="drawing-option-label"
-                    >Check all</span
-                  ></label
+                  ><input type="checkbox" id="book-check-all" /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                    <path class="all-checked-mark" d="m7 12 3 3 7-7"></path>
+                    <path class="some-checked-mark" d="M7 12h10"></path></svg
+                  ><span class="drawing-option-label">Check all</span></label
                 >
               </div>
               <p class="preview-note"

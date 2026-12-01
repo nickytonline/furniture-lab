@@ -38,22 +38,51 @@
       const sideGap = 280 * explode;
       const toolRest = [ox - 420, oy - 420, 16];
 
+      // Label CSS under #furniture-hyllbjorn is 44×28 — keep control() in sync.
+      const labelW = 44,
+        labelH = 28;
       const placeBoard = (kind, index, center, w, d, h, labelIndex) => {
         this.partKind = kind;
         this.partIndex = index;
         const t = transform(center, 0, 0);
         this.cube(t, w, d, h);
-        if (labelIndex != null && this.labels[labelIndex]) {
+        if (labelIndex == null || !this.labels[labelIndex]) return;
+        if (kind === 'side') {
+          // Inner face mid-height so the tag sits on the panel, not the thin top.
+          const inward = center[0] < ox ? 1 : -1;
           this.control(
             this.labels[labelIndex],
             t,
-            [-28, -14, h / 2 + 0.5],
-            [1, 0, 0],
+            [(inward * w) / 2 + inward * 0.4, -labelW / 2, -labelH / 2],
             [0, 1, 0],
-            56,
-            28,
+            [0, 0, 1],
+            labelW,
+            labelH,
           );
+          return;
         }
+        if (kind === 'back') {
+          this.control(
+            this.labels[labelIndex],
+            t,
+            [-labelW / 2, d / 2 + 0.4, -labelH / 2],
+            [1, 0, 0],
+            [0, 0, 1],
+            labelW,
+            labelH,
+          );
+          return;
+        }
+        // Horizontal boards / shelves: centered on the upper face.
+        this.control(
+          this.labels[labelIndex],
+          t,
+          [-labelW / 2, -labelH / 2, h / 2 + 0.4],
+          [1, 0, 0],
+          [0, 1, 0],
+          labelW,
+          labelH,
+        );
       };
 
       const screwSeat = (i) => {
@@ -185,16 +214,10 @@
         this.partIndex = 11 + i;
         const t = transform(center, angle, Math.PI / 2);
         this.cylinder(t, 4.5, 30, 0, true);
-        if (this.labels[11 + i]) {
-          this.control(
-            this.labels[11 + i],
-            transform(center, 0, 0),
-            [-16, -8, 16],
-            [1, 0, 0],
-            [0, 1, 0],
-            32,
-            16,
-          );
+        // Camera-facing captions while loose; hide once seated so boards stay readable.
+        if (this.labels[11 + i] && fit < 0.85) {
+          const anchor = transform(center)([0, 0, -15]);
+          this.partCaption(this.labels[11 + i], anchor);
         }
       }
 
@@ -223,16 +246,9 @@
         this.partIndex = 23 + i;
         const t = transform(center, angle, 0);
         this.cylinder(t, 8, 10, Math.PI / 2);
-        if (this.labels[23 + i]) {
-          this.control(
-            this.labels[23 + i],
-            t,
-            [-14, -7, 6],
-            [1, 0, 0],
-            [0, 1, 0],
-            28,
-            14,
-          );
+        if (this.labels[23 + i] && fit < 0.85) {
+          const anchor = transform(center)([0, 0, -8]);
+          this.partCaption(this.labels[23 + i], anchor);
         }
       }
 
@@ -327,15 +343,18 @@
           const toolTransform = transform(toolCenter, toolAngle, toolPitch);
           const start = this.faces.length;
           this.screwdriver(toolTransform);
-          if (this.labels[35]) {
-            this.control(
+          if (this.labels[35] && activeScrew < 0 && activeCam < 0) {
+            const anchor = toolTransform([0, 0, -50]);
+            this.partCaption(this.labels[35], anchor);
+          } else if (this.labels[35]) {
+            this.checkboxControl(
               this.labels[35],
               toolTransform,
-              [-22, -10, 55],
+              [-8, -8, 100],
               [1, 0, 0],
               [0, 1, 0],
-              44,
-              18,
+              16,
+              16,
             );
           }
           for (const face of this.faces.slice(start)) face.opacity = opacity;

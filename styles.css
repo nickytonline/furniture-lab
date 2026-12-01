@@ -307,6 +307,35 @@ h2 {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+/* Compact labels: CSS box must match BookcaseScene control() width/height. */
+#furniture-hyllbjorn .part-label {
+  width: 44px;
+  height: 28px;
+  padding: 2px 4px;
+  gap: 4px;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1.1;
+}
+#furniture-hyllbjorn .part-label strong,
+#furniture-hyllbjorn .part-label span {
+  font-size: 12px;
+}
+#furniture-hyllbjorn .part-label input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+#furniture-hyllbjorn .hardware-label {
+  width: 32px;
+  height: 20px;
+  padding: 0;
+  font-size: 10px;
+}
+#furniture-hyllbjorn .screwdriver-label {
+  width: 44px;
+  height: 28px;
+}
 .progress-summary {
   width: 190px;
   flex-shrink: 0;
