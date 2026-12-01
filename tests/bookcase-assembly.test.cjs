@@ -302,3 +302,68 @@ test('bookcase 1× Assemble matches TIGERTASS wall-clock and speed shortens it',
   const full = timing.mapTimeline(100) - timing.mapTimeline(0);
   assert.equal(full / 1.5, 43900 / 1.5);
 });
+
+test('axialX rolls around the shaft instead of yawing around vertical', () => {
+  const { context } = bootBookcase();
+  const { axialX } = context.Flatpack.math;
+  const center = [100, 200, 50];
+  const tipNeg = axialX(center, -1, 0)([0, 0, 10]);
+  // Shaft +Z maps along +X when tipping left (tip −X).
+  // Element-wise: vm realm Arrays are not deepEqual to outer literals.
+  assert.equal(tipNeg[0], 110);
+  assert.equal(tipNeg[1], 200);
+  assert.equal(tipNeg[2], 50);
+  const rolled = axialX(center, -1, Math.PI / 2)([8, 0, 10]);
+  // Roll moves the off-axis point around X; X stays put, Y/Z swap.
+  assert.equal(rolled[0], 110);
+  assert.ok(Math.abs(rolled[1] - 208) < 1e-9);
+  assert.ok(Math.abs(rolled[2] - 50) < 1e-9);
+});
+
+test('screwdriver turns on its shaft while driving sideways cam screws', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  // Driver arms only after a>0.02; pick mid-drive on an early screw.
+  const amount = phase.prepared * (2.6 / 12);
+  app.scene.amount = amount;
+  app.scene.build();
+  const grips = app.scene.faces.filter(
+    (f) =>
+      f.kind === 'screwdriver' &&
+      f.stroke &&
+      f.weight === 1.5 &&
+      f.points?.length === 2,
+  );
+  assert.ok(grips.length >= 4, 'handle grip lines are drawn while driving');
+  const xs = grips.flatMap((f) => f.points.map((p) => p[0]));
+  const ys = grips.flatMap((f) => f.points.map((p) => p[1]));
+  const zs = grips.flatMap((f) => f.points.map((p) => p[2]));
+  const span = (vals) => Math.max(...vals) - Math.min(...vals);
+  // Oriented along ±X into the side: grip lines run along the shaft in X.
+  assert.ok(span(xs) > span(zs), 'shaft lies along X into the side panel');
+  assert.ok(span(xs) > span(ys), 'shaft is longer along X than across Y');
+  // Compare two drive angles: grip ring orbits the shaft (Y/Z move), X holds.
+  app.scene.amount = phase.prepared * (2.45 / 12);
+  app.scene.build();
+  const early = app.scene.faces
+    .filter(
+      (f) =>
+        f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+    )
+    .flatMap((f) => f.points);
+  app.scene.amount = phase.prepared * (2.75 / 12);
+  app.scene.build();
+  const late = app.scene.faces
+    .filter(
+      (f) =>
+        f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+    )
+    .flatMap((f) => f.points);
+  assert.equal(early.length, late.length);
+  const dx = early.reduce((s, p, i) => s + Math.abs(p[0] - late[i][0]), 0);
+  const dy = early.reduce((s, p, i) => s + Math.abs(p[1] - late[i][1]), 0);
+  const dz = early.reduce((s, p, i) => s + Math.abs(p[2] - late[i][2]), 0);
+  assert.ok(dy + dz > dx * 3, 'turn rolls around the shaft, not yaw around Z');
+});

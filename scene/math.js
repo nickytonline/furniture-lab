@@ -23,6 +23,21 @@
       ];
     };
   }
+  // Tip a +Z shaft toward ±world X, then roll around that shaft.
+  // Use this for sideways driving — transform(yaw, pitch=π/2) spins around
+  // vertical instead of turning like a screwdriver.
+  function axialX(center, tipSign, roll = 0) {
+    const c = Math.cos(roll),
+      s = Math.sin(roll);
+    return (p) => {
+      const x = p[0] * c - p[1] * s;
+      const y = p[0] * s + p[1] * c;
+      const z = p[2];
+      return tipSign < 0
+        ? [center[0] + z, center[1] + y, center[2] - x]
+        : [center[0] - z, center[1] - y, center[2] - x];
+    };
+  }
   // Canvas-safe hex twins. Used when CSS still surfaces unresolved oklch()
   // (Safari Canvas2D rejects oklch fillStyle → black silhouettes).
   const THEME_COLOR_FALLBACKS = {
@@ -98,6 +113,6 @@
     if (probe && typeof probe.remove === 'function') probe.remove();
     return colors;
   }
-  window.Flatpack.math = { motionEase, mix, add, mul, transform };
+  window.Flatpack.math = { motionEase, mix, add, mul, transform, axialX };
   window.Flatpack.readThemeColors = readThemeColors;
 })();

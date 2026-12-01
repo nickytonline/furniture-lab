@@ -2,7 +2,7 @@
 (() => {
   const { clamp, smooth } = window.Flatpack.bookcaseTiming;
   const phase = window.Flatpack.bookcaseTiming.unitPhase;
-  const { mix, add, transform } = window.Flatpack.math;
+  const { mix, add, transform, axialX } = window.Flatpack.math;
   const {
     width,
     depth,
@@ -180,7 +180,9 @@
       // Which fastener the screwdriver is working right now (derived from progress).
       let activeScrew = -1;
       let screwPass = 0;
-      if (a > 0.02 && a < phase.prepared) {
+      // Start as soon as Assemble leaves 0 so the first screw is not skipped
+      // (a previous 0.02 gate jumped activeScrew past index 0).
+      if (a > 0 && a < phase.prepared) {
         const t = a / phase.prepared;
         activeScrew = Math.min(11, Math.floor(t * 12));
         screwPass = clamp(t * 12 - activeScrew);
@@ -199,6 +201,7 @@
         const row = Math.floor(i / 6);
         const parked = [ox - 200 + col * 48, oy - 360 - row * 55, 14 + row * 2];
         const seated = screwSeat(i);
+        const tipSign = i < 6 ? -1 : 1;
         let fit;
         if (i < activeScrew || (i === activeScrew && screwPass > 0.35))
           fit = 1;
@@ -208,15 +211,21 @@
         // After prep, keep screws seated even as the frame closes.
         if (a >= phase.prepared) fit = 1;
         const center = mix(parked, seated, fit);
-        const drive = i === activeScrew ? smooth(clamp((screwPass - 0.4) / 0.45)) : a >= phase.prepared ? 1 : 0;
+        const drive =
+          i === activeScrew
+            ? smooth(clamp((screwPass - 0.4) / 0.45))
+            : a >= phase.prepared
+              ? 1
+              : 0;
+        // Roll around the screw shaft (±X into the side), not yaw around Z.
         const angle = drive * Math.PI * 4;
         this.partKind = 'camscrew';
         this.partIndex = 11 + i;
-        const t = transform(center, angle, Math.PI / 2);
+        const t = axialX(center, tipSign, angle);
         this.cylinder(t, 4.5, 30, 0, true);
         // Camera-facing captions while loose; hide once seated so boards stay readable.
         if (this.labels[11 + i] && fit < 0.85) {
-          const anchor = transform(center)([0, 0, -15]);
+          const anchor = axialX(center, tipSign)([0, 0, -15]);
           this.partCaption(this.labels[11 + i], anchor);
         }
       }
@@ -296,22 +305,23 @@
         this.partKind = 'screwdriver';
         this.partIndex = 35;
         let toolCenter = toolRest.slice();
-        let toolAngle = 0.55;
-        let toolPitch = 0.15;
+        let toolTransform = null;
         let opacity = 1;
 
         if (activeScrew >= 0) {
           const seat = screwSeat(activeScrew);
+          const tipSign = activeScrew < 6 ? -1 : 1;
           const approach = smooth(clamp(screwPass / 0.2));
           const engage = smooth(clamp((screwPass - 0.28) / 0.12));
           const drive = smooth(clamp((screwPass - 0.4) / 0.45));
           const withdraw = smooth(clamp((screwPass - 0.88) / 0.12));
-          const above = [seat[0], seat[1], seat[2] + 90];
-          const tip = [seat[0], seat[1], seat[2] + 28];
+          // Approach from inside the case along ±X, tip into the side panel.
+          const above = [seat[0] - tipSign * 90, seat[1], seat[2]];
+          const tip = [seat[0] - tipSign * 28, seat[1], seat[2]];
           toolCenter = mix(toolRest, mix(above, tip, engage), approach);
           toolCenter = mix(toolCenter, above, withdraw);
-          toolAngle = drive * Math.PI * 4;
-          toolPitch = Math.PI / 2;
+          // Roll around the shaft (into the side), not yaw around vertical.
+          toolTransform = axialX(toolCenter, tipSign, drive * Math.PI * 4);
           opacity = Math.max(approach, 1 - withdraw * 0.2);
         } else if (activeCam >= 0) {
           const seat = camSeat(activeCam);
@@ -324,23 +334,33 @@
           const from =
             activeCam === 0
               ? mix(toolRest, above, approach)
-              : mix(camSeat(activeCam - 1).map((v, j) => (j === 2 ? v + 70 : v)), above, approach);
+              : mix(
+                  camSeat(activeCam - 1).map((v, j) => (j === 2 ? v + 70 : v)),
+                  above,
+                  approach,
+                );
           toolCenter = mix(from, tip, engage);
           toolCenter = mix(toolCenter, above, withdraw);
-          toolAngle = drive * (Math.PI / 2);
-          toolPitch = 0;
+          // Shaft is vertical here; yaw is the correct screwdriver turn axis.
+          toolTransform = transform(toolCenter, drive * (Math.PI / 2), 0);
           opacity = 1;
         } else if (a >= phase.frameClosed && a < phase.shelvesFitted) {
-          // Between cam work and shelves, park the tool back on the tray.
           toolCenter = toolRest;
+          toolTransform = transform(toolCenter, 0.55, 0.15);
           opacity = 1;
         } else if (a >= phase.shelvesFitted) {
           opacity = 1 - clamp((a - phase.shelvesFitted) / 0.05);
-          toolCenter = mix(toolRest, [toolRest[0], toolRest[1], -40], 1 - opacity);
+          toolCenter = mix(
+            toolRest,
+            [toolRest[0], toolRest[1], -40],
+            1 - opacity,
+          );
+          toolTransform = transform(toolCenter, 0.55, 0.15);
+        } else {
+          toolTransform = transform(toolCenter, 0.55, 0.15);
         }
 
         if (opacity > 0.02) {
-          const toolTransform = transform(toolCenter, toolAngle, toolPitch);
           const start = this.faces.length;
           this.screwdriver(toolTransform);
           if (this.labels[35] && activeScrew < 0 && activeCam < 0) {
