@@ -325,8 +325,8 @@ test('screwdriver turns on its shaft while driving sideways cam screws', () => {
   const app = context.Flatpack.bookcaseApp;
   app.bind();
   const phase = context.Flatpack.bookcaseTiming.unitPhase;
-  // Driver arms only after a>0.02; pick mid-drive on an early screw.
-  const amount = phase.prepared * (2.6 / 12);
+  // Mid-drive after insert (drive starts at screwPass ≥ 0.48).
+  const amount = phase.prepared * (2.7 / 12);
   app.scene.amount = amount;
   app.scene.build();
   const grips = app.scene.faces.filter(
@@ -341,24 +341,20 @@ test('screwdriver turns on its shaft while driving sideways cam screws', () => {
   const ys = grips.flatMap((f) => f.points.map((p) => p[1]));
   const zs = grips.flatMap((f) => f.points.map((p) => p[2]));
   const span = (vals) => Math.max(...vals) - Math.min(...vals);
-  // Oriented along ±X into the side: grip lines run along the shaft in X.
   assert.ok(span(xs) > span(zs), 'shaft lies along X into the side panel');
   assert.ok(span(xs) > span(ys), 'shaft is longer along X than across Y');
-  // Compare two drive angles: grip ring orbits the shaft (Y/Z move), X holds.
-  app.scene.amount = phase.prepared * (2.45 / 12);
+  app.scene.amount = phase.prepared * (2.55 / 12);
   app.scene.build();
   const early = app.scene.faces
     .filter(
-      (f) =>
-        f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+      (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
     )
     .flatMap((f) => f.points);
-  app.scene.amount = phase.prepared * (2.75 / 12);
+  app.scene.amount = phase.prepared * (2.85 / 12);
   app.scene.build();
   const late = app.scene.faces
     .filter(
-      (f) =>
-        f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+      (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
     )
     .flatMap((f) => f.points);
   assert.equal(early.length, late.length);
@@ -366,4 +362,81 @@ test('screwdriver turns on its shaft while driving sideways cam screws', () => {
   const dy = early.reduce((s, p, i) => s + Math.abs(p[1] - late[i][1]), 0);
   const dz = early.reduce((s, p, i) => s + Math.abs(p[2] - late[i][2]), 0);
   assert.ok(dy + dz > dx * 3, 'turn rolls around the shaft, not yaw around Z');
+});
+
+test('cam screws seat into the side panel before the driver turns them', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  const model = context.Flatpack.bookcaseModel;
+  // Approach / insert only — drive has not started (screwPass 0.35).
+  app.scene.amount = phase.prepared * (0.35 / 12);
+  app.scene.build();
+  // Only the active screw (index 0 → partIndex 11), not the tray stack.
+  const screws = app.scene.faces.filter(
+    (f) => f.kind === 'camscrew' && f.partIndex === 11 && !f.stroke,
+  );
+  assert.ok(screws.length > 0);
+  const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
+  const meanX = xs.reduce((s, v) => s + v, 0) / xs.length;
+  // Left panel is exploded outward; the active screw tracks that panel.
+  const panelX = -model.sideOffset - 280;
+  assert.ok(
+    Math.abs(meanX - panelX) < model.thickness * 2,
+    'active screw stays at the side panel while seating',
+  );
+  // Driver has not engaged yet (still on the tray pose, not axial into the side).
+  const grips = app.scene.faces.filter(
+    (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+  );
+  const gripXs = grips.flatMap((f) => f.points.map((p) => p[0]));
+  const gripSpanX =
+    Math.max(...gripXs) - Math.min(...gripXs);
+  const gripZs = grips.flatMap((f) => f.points.map((p) => p[2]));
+  const gripSpanZ = Math.max(...gripZs) - Math.min(...gripZs);
+  assert.ok(
+    gripSpanZ >= gripSpanX,
+    'screwdriver stays on the tray until the screw is in the wood',
+  );
+});
+
+test('assembled bookcase paints the back behind shelves', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.width = 720;
+  app.scene.height = 450;
+  app.scene.amount = 1;
+  app.scene.build();
+  app.scene.draw();
+  const kinds = app.scene.faces.map((f) => f.kind);
+  const lastBack = kinds.lastIndexOf('back');
+  const firstShelf = kinds.indexOf('shelf');
+  assert.ok(lastBack >= 0 && firstShelf >= 0, 'back and shelves are drawn');
+  assert.ok(
+    lastBack < firstShelf,
+    'back panel is painted before shelves (behind them)',
+  );
+});
+
+test('shelf pins seat inside the side panels when fitted', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const model = context.Flatpack.bookcaseModel;
+  app.scene.amount = 1;
+  app.scene.build();
+  const pins = app.scene.faces.filter((f) => f.kind === 'pin' && !f.stroke);
+  assert.ok(pins.length > 0);
+  const xs = pins.map(
+    (f) => f.points.reduce((s, p) => s + p[0], 0) / f.points.length,
+  );
+  for (const x of xs) {
+    const dist = Math.abs(Math.abs(x) - model.sideOffset);
+    assert.ok(
+      dist < model.thickness,
+      'pin center lies within the side-panel thickness',
+    );
+  }
 });

@@ -128,15 +128,50 @@
           : f.points.reduce((sum, p) => sum + this.raw(p)[2], 0) /
             f.points.length) + (f.stroke ? 0.02 : 0);
       for (const f of this.faces) f.depth = depth(f);
+      // Part mid-depth (table-style). Face centroids on a tall back panel
+      // otherwise outrank low shelves and paint the back over them.
+      const partDepth = new Map();
+      for (const f of this.faces) {
+        if (!partDepth.has(f.partIndex)) partDepth.set(f.partIndex, []);
+        partDepth.get(f.partIndex).push(...f.points.map((p) => this.raw(p)[2]));
+      }
+      for (const [part, values] of partDepth)
+        partDepth.set(part, (Math.min(...values) + Math.max(...values)) / 2);
+      // Once the case is closed, force structural paint order so the back
+      // stays behind shelves/sides regardless of height in the depth metric.
+      const phase = window.Flatpack.bookcaseTiming.unitPhase;
+      const caseLayer = (kind) => {
+        if (kind === 'back') return 0;
+        if (kind === 'side') return 1;
+        if (
+          kind === 'plinth' ||
+          kind === 'bottom' ||
+          kind === 'fixed' ||
+          kind === 'top' ||
+          kind === 'shelf'
+        )
+          return 2;
+        if (
+          kind === 'dowel' ||
+          kind === 'pin' ||
+          kind === 'camscrew' ||
+          kind === 'cam'
+        )
+          return 3;
+        if (kind === 'screwdriver') return 4;
+        return 2;
+      };
+      const useLayers = this.amount >= phase.frameClosed;
       this.faces.sort((a, b) => {
-        if (a.partIndex !== b.partIndex)
-          return (
-            (a.points.reduce((s, p) => s + this.raw(p)[2], 0) /
-              a.points.length) -
-            (b.points.reduce((s, p) => s + this.raw(p)[2], 0) /
-              b.points.length)
-          );
+        if (a.partIndex !== b.partIndex) {
+          if (useLayers) {
+            const layer = caseLayer(a.kind) - caseLayer(b.kind);
+            if (layer) return layer;
+          }
+          return partDepth.get(a.partIndex) - partDepth.get(b.partIndex);
+        }
         if (Boolean(a.el) !== Boolean(b.el)) return a.el ? 1 : -1;
+        if (Boolean(a.stroke) !== Boolean(b.stroke)) return a.stroke ? 1 : -1;
         return a.depth - b.depth;
       });
       const lastPartFace = new Map(
