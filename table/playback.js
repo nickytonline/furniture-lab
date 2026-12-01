@@ -203,7 +203,7 @@
       });
 
       document
-        .querySelectorAll('[data-joint]')
+        .querySelectorAll('#furniture-tigertass [data-joint]')
         .forEach((button, i) =>
           button.addEventListener('click', () => app.selectJoint(i)),
         );

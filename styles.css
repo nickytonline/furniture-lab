@@ -279,6 +279,34 @@ h2 {
 .page-heading p:not(.eyebrow) {
   color: var(--color-muted);
 }
+.furniture-picker-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.furniture-picker {
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  padding: 6px 10px;
+  min-width: min(100%, 220px);
+}
+.furniture-demo[hidden] {
+  display: none !important;
+}
+.book-hardware-mount {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
 .progress-summary {
   width: 190px;
   flex-shrink: 0;

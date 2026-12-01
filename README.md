@@ -1,6 +1,6 @@
-# Furniture Lab — TIGERTASS
+# Furniture Lab — TIGERTASS & HYLLBJÖRN
 
-An interactive furniture assembly experiment built with HTML, CSS, and JavaScript. Assemble **TIGERTASS** (Swedish: “tiger paw”), a small table whose parts have real HTML controls rendered into a canvas.
+An interactive furniture assembly experiment built with HTML, CSS, and JavaScript. Assemble **TIGERTASS** (Swedish: “tiger paw”), a small table, or **HYLLBJÖRN** (Swedish: “shelf bear”), a BILLY-style bookcase — both with real HTML controls rendered into a canvas. Use the furniture picker to swap which product owns the main assembly view.
 
 [Try the demo](https://notikea.netlify.app/)
 
@@ -35,6 +35,10 @@ The optional Chrome Translator API enhances the furniture-name translation. The 
 
 ## Using the demo
 
+Choose **TIGERTASS** (side table) or **HYLLBJÖRN** (bookcase) from the furniture menu. Each product keeps its own checklist and saved progress (`?furniture=hyllbjorn` opens the bookcase).
+
+### TIGERTASS
+
 1. Check all **14 pieces**: one tabletop, four screws, four legs, four cam locks, and an included screwdriver.
 2. Select **Next step** to fit the screws, prepare the legs, then fit and tighten them. Native form validation checks the inventory; later steps follow actual assembly progress.
 3. Use the drawing’s **Assemble** control to play the full sequence directly, or scrub the progress control to inspect the motion and reverse it.
@@ -47,7 +51,15 @@ The default sequence secures the first two legs individually, then fits both rem
 
 Every visit starts unchecked. **Resume saved progress** restores localStorage explicitly; **Reset** has Undo. Inventory verification is separate from optional checks during assembly, and fitting pieces never checks them automatically.
 
-This is an illustrative cam-lock mechanism, not a product-specific assembly manual or physical simulation.
+### HYLLBJÖRN
+
+1. Check the boards and hardware from the packing list (sides, top, bottom, fixed shelf, plinth, back, shelves, cams, dowels, pins, fasteners, screwdriver).
+2. Follow the five guided steps: prepare boards, build the frame, fit the back, then add adjustable shelves.
+3. Use **Assemble** or the scrubber to preview the reversible sequence.
+
+Wall tip-over restraints from the paper manual are omitted from the interactive sequence. This is an illustrative bookcase assembly, not a product-specific manual or physical simulation.
+
+TIGERTASS remains an illustrative cam-lock table mechanism, not a product-specific assembly manual.
 
 ## Tests
 

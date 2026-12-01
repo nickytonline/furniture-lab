@@ -1,0 +1,293 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { root } = require('./helpers/harness.cjs');
+
+function bootBookcase() {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  const elements = {};
+  for (const id of ids) {
+    const listeners = {};
+    elements[id] = {
+      id,
+      checked: false,
+      disabled: false,
+      hidden: false,
+      value: id.includes('range') ? '0' : '',
+      textContent: '',
+      style: {},
+      dataset: {},
+      children: [],
+      className: '',
+      required: /book-part-/.test(id),
+      addEventListener(name, fn) {
+        (listeners[name] ||= []).push(fn);
+      },
+      dispatch(name, props = {}) {
+        for (const fn of listeners[name] || [])
+          fn({ target: this, preventDefault() {}, ...props });
+      },
+      setAttribute(k, v) {
+        this[k] = v;
+      },
+      removeAttribute(k) {
+        delete this[k];
+      },
+      focus() {
+        this.focused = true;
+      },
+      querySelector(sel) {
+        if (sel === 'input') return this;
+        return null;
+      },
+      closest() {
+        return this;
+      },
+      getBoundingClientRect() {
+        return { width: 720, height: 450, left: 0, top: 0 };
+      },
+      parentElement: {
+        append(child) {
+          this.last = child;
+        },
+      },
+    };
+  }
+  elements['book-parts-form'].checkValidity = () =>
+    Object.values(elements)
+      .filter((el) => el.required)
+      .every((el) => el.checked || el.disabled);
+  elements['book-parts-form'].reportValidity = () =>
+    elements['book-parts-form'].checkValidity();
+
+  let stored = null;
+  const painted = [];
+  const ctx = new Proxy(
+    {},
+    {
+      get(target, name) {
+        if (name === 'drawElementImage')
+          return (...args) => painted.push(args[0]?.id);
+        return target[name] ?? (() => {});
+      },
+    },
+  );
+  elements['book-assembly'].getContext = () => ctx;
+  elements['book-assembly'].requestPaint = () => {
+    elements['book-assembly'].dispatch('paint');
+  };
+  elements['book-assembly'].dataset = {};
+
+  const bookRoot = {
+    querySelectorAll(sel) {
+      if (sel === '[data-book-step]')
+        return [0, 1, 2, 3, 4].map((i) => {
+          const el = elements[`book-step-${i}`] || {
+            dataset: { bookStep: String(i) },
+            disabled: false,
+            textContent: String(i + 1),
+            setAttribute() {},
+            removeAttribute() {},
+            addEventListener(name, fn) {
+              (this._l ||= {})[name] = fn;
+            },
+          };
+          el.dataset = el.dataset || { bookStep: String(i) };
+          if (!elements[`__step${i}`]) {
+            elements[`__step${i}`] = el;
+            el.addEventListener?.('click', () => {});
+          }
+          return el;
+        });
+      return [];
+    },
+  };
+  // Provide step buttons the app queries from root.
+  const stepButtons = [0, 1, 2, 3, 4].map((i) => {
+    const listeners = {};
+    return {
+      dataset: { bookStep: String(i) },
+      disabled: i > 0,
+      textContent: String(i + 1),
+      setAttribute() {},
+      removeAttribute() {},
+      addEventListener(name, fn) {
+        (listeners[name] ||= []).push(fn);
+      },
+      click() {
+        for (const fn of listeners.click || []) fn();
+      },
+    };
+  });
+  bookRoot.querySelectorAll = (sel) =>
+    sel === '[data-book-step]' ? stepButtons : [];
+
+  function bitmapCanvas() {
+    let width = 0,
+      height = 0;
+    const context2d = new Proxy(
+      {
+        beginPath() {},
+        moveTo() {},
+        lineTo() {},
+        fill() {},
+        stroke() {},
+        clearRect() {},
+        drawImage() {},
+        save() {},
+        restore() {},
+        setTransform() {},
+        transform() {},
+        fillRect() {},
+        strokeRect() {},
+        clip() {},
+        scale() {},
+        translate() {},
+      },
+      { get: (target, key) => target[key] ?? (() => {}) },
+    );
+    return {
+      get width() {
+        return width;
+      },
+      set width(value) {
+        width = value;
+      },
+      get height() {
+        return height;
+      },
+      set height(value) {
+        height = value;
+      },
+      getContext: () => context2d,
+    };
+  }
+  const created = [];
+  const context = {
+    console,
+    structuredClone,
+    performance: { now: () => 0 },
+    requestAnimationFrame: () => 1,
+    cancelAnimationFrame() {},
+    devicePixelRatio: 1,
+    localStorage: {
+      getItem: () => stored,
+      setItem(k, v) {
+        stored = v;
+        this.lastKey = k;
+      },
+      lastKey: null,
+    },
+    matchMedia: () => ({ matches: true, addEventListener() {} }),
+    getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
+    ResizeObserver: class {
+      observe() {}
+    },
+    document: {
+      getElementById: (id) =>
+        id === 'furniture-hyllbjorn' ? bookRoot : elements[id],
+      createElement(tag) {
+        if (tag === 'canvas') return bitmapCanvas();
+        const el = {
+          type: '',
+          id: '',
+          name: '',
+          value: '',
+          required: false,
+          className: '',
+          checked: false,
+          dataset: {},
+          setAttribute(k, v) {
+            this[k] = v;
+          },
+          addEventListener() {},
+        };
+        created.push(el);
+        return el;
+      },
+      documentElement: {},
+      addEventListener() {},
+    },
+    window: null,
+  };
+  context.window = context;
+  bookRoot.append = () => {};
+  // Mount hardware host behaves like an element.
+  elements['book-hardware-mount'].append = (child) => {
+    created.push(child);
+    if (child.id) {
+      elements[child.id] = {
+        ...elements[child.id],
+        ...child,
+        checked: false,
+        required: true,
+        addEventListener(name, fn) {
+          (this._l ||= {})[name] = fn;
+        },
+        dispatch(name) {
+          this._l?.[name]?.({ target: this });
+        },
+      };
+    }
+  };
+  elements['book-hardware-mount'].dataset = {};
+
+  vm.createContext(context);
+  // Minimal Flatpack timing + math from real sources, then bookcase stack.
+  const scripts = [
+    'assembly-timing.js',
+    'scene/math.js',
+    'scene/model.js',
+    'scene/geometry.js',
+    'scene/poses.js',
+    'scene/camera.js',
+    'scene/controls.js',
+    'scene/effects.js',
+    'scene.js',
+    'bookcase-timing.js',
+    'bookcase/model.js',
+    'bookcase/poses.js',
+    'bookcase/scene.js',
+    'bookcase/app.js',
+  ];
+  for (const script of scripts) {
+    vm.runInContext(
+      fs.readFileSync(path.join(root, script), 'utf8'),
+      context,
+      { filename: script },
+    );
+  }
+  return { context, elements, stepButtons, created, getStored: () => stored };
+}
+
+test('bookcase storage key is isolated from the table', () => {
+  const { context, elements } = bootBookcase();
+  context.Flatpack.bookcaseApp.bind();
+  assert.equal(context.Flatpack.bookcaseApp.key, 'flatpack-lab:hyllbjorn:v1');
+  assert.ok(elements['book-assembly']);
+  assert.ok(context.Flatpack.bookcaseApp.scene);
+});
+
+test('bookcase inventory gates the next step and scrub builds poses', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  assert.equal(app.canGo(1), false);
+  assert.ok(app.parts.length > 40, 'tracks boards and hardware instances');
+  app.state.parts = app.state.parts.map(() => true);
+  app.state.bypassInventory = false;
+  app.state.completed[0] = true;
+  app.partsForm.checkValidity = () => true;
+  assert.equal(app.canGo(1), true);
+  app.setPreview(0);
+  assert.equal(app.scene.amount, 0);
+  app.setPreview(100);
+  assert.ok(app.scene.amount >= 0.99);
+  assert.ok(Array.isArray(app.scene.faces));
+  assert.ok(app.scene.faces.length > 10);
+  app.save();
+  assert.match(context.localStorage.lastKey || '', /hyllbjorn/);
+});

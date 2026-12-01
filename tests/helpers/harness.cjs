@@ -253,8 +253,9 @@ function boot({
       getElementById: (id) => elements[id],
       createElement: bitmapCanvas,
       querySelectorAll: (selector) =>
-        selector === '[data-joint]' ? joints : steps,
-      querySelector: () => panel,
+        selector.includes('[data-joint]') ? joints : steps,
+      querySelector: (selector) =>
+        selector.includes('inventory-panel') ? panel : null,
       documentElement: {},
       addEventListener() {},
     },

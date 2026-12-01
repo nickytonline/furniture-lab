@@ -1,0 +1,224 @@
+/* BookcaseScene: sibling renderer for HYLLBJÖRN; reuses Flatpack geometry/controls. */
+(() => {
+  const { clamp } = window.Flatpack.bookcaseTiming;
+  const { mix } = window.Flatpack.math;
+
+  class BookcaseScene {
+    constructor(
+      canvas,
+      { labels = [], amount = 0, zoom = 1 } = {},
+    ) {
+      Object.assign(this, {
+        canvas,
+        labels: labels.filter(Boolean),
+        camButtons: [],
+        camTurns: [0, 0, 0, 0],
+        camTool: null,
+        amount,
+        zoom,
+        yaw: 0,
+        framingYaw: 0,
+        showLabels: true,
+        sequential: false,
+      });
+      this.ctx = canvas.getContext('2d');
+      this.focusedPart = null;
+      this.hoveredPart = null;
+      this.hoveredPoint = null;
+      this.magnifierDismissed = false;
+      this.magnifierEnabled = false;
+      this.hoverFrame = null;
+      this.native =
+        typeof this.ctx.drawElementImage === 'function' &&
+        typeof canvas.requestPaint === 'function';
+      canvas.dataset.native = String(this.native);
+      const style = getComputedStyle(document.documentElement);
+      this.colors = Object.fromEntries(
+        [
+          'ink',
+          'rule',
+          'wood',
+          'wood-side',
+          'wood-dark',
+          'grain',
+          'metal',
+          'metal-light',
+          'metal-dark',
+          'hole',
+          'accent',
+          'shadow',
+          'success',
+          'found-outline',
+          'focus',
+          'white',
+        ].map((k) => [k, style.getPropertyValue(`--color-${k}`).trim()]),
+      );
+      if (this.native && labels.length)
+        canvas.addEventListener('paint', () => this.draw());
+      else if (labels.length) {
+        const note = document.getElementById('book-support-note');
+        if (note) note.hidden = false;
+        for (const child of Array.from(canvas.children))
+          canvas.parentElement.append(child);
+      }
+      this.bindInteractions();
+      this.observer = new ResizeObserver(() => this.resize());
+      this.observer.observe(canvas);
+      this.resize();
+    }
+    setAmount(a) {
+      this.amount = clamp(a);
+      this.requestDraw();
+    }
+    setFrame(a, _turns, degrees = null) {
+      this.amount = clamp(a);
+      if (degrees !== null) this.yaw = (degrees * Math.PI) / 180;
+      this.requestDraw();
+    }
+    setFound(groups) {
+      this.found = groups;
+      this.requestDraw();
+    }
+    setRotation(degrees) {
+      this.yaw = this.framingYaw = (degrees * Math.PI) / 180;
+      this.requestDraw();
+    }
+    requestDraw() {
+      this.build();
+      this.prepareControls();
+      if (this.native && this.labels.length) this.canvas.requestPaint();
+      else this.draw();
+    }
+    // Simpler framing than the table tour envelope — fit current faces.
+    getFramingEnvelope() {
+      return null;
+    }
+    frameScene() {
+      const points = (this.faces || [])
+        .filter((f) => !f.stroke && f.opacity !== 0 && !f.el)
+        .flatMap((f) => f.points);
+      if (!points.length) {
+        this.scale = 0.35 * this.zoom;
+        this.ox = this.width / 2;
+        this.oy = this.height * 0.62;
+        return;
+      }
+      const projected = points.map((p) => this.raw(p));
+      const left = Math.min(...projected.map((p) => p[0])) - 20;
+      const top = Math.min(...projected.map((p) => p[1])) - 20;
+      const right = Math.max(...projected.map((p) => p[0])) + 20;
+      const bottom = Math.max(...projected.map((p) => p[1])) + 36;
+      const availableWidth = Math.max(1, this.width - 24);
+      const availableHeight = Math.max(1, this.height - 24);
+      const scale = Math.min(
+        availableWidth / Math.max(1, right - left),
+        availableHeight / Math.max(1, bottom - top),
+      );
+      this.scale = scale * this.zoom;
+      this.ox = this.width / 2 - ((left + right) / 2) * this.scale;
+      this.oy = this.height / 2 - ((top + bottom) / 2) * this.scale;
+    }
+    partControl(part) {
+      return this.labels[part]?.querySelector('input');
+    }
+    draw() {
+      if (!this.width || !this.height) return;
+      if (!this.faces) this.build();
+      this.faces = this.faces.filter(
+        (f) => !f.normal || this.raw(f.normal)[2] > 0.001,
+      );
+      this.frameScene();
+      const ctx = this.ctx;
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.clearRect(0, 0, this.width, this.height);
+      for (const shadow of this.shadows || []) {
+        ctx.beginPath();
+        shadow.forEach((p, i) => {
+          const q = this.project(p);
+          i ? ctx.lineTo(...q) : ctx.moveTo(...q);
+        });
+        ctx.closePath();
+        ctx.fillStyle = this.colors.shadow;
+        ctx.fill();
+      }
+      const depth = (f) =>
+        (f.sortPoint
+          ? this.raw(f.sortPoint)[2]
+          : f.points.reduce((sum, p) => sum + this.raw(p)[2], 0) /
+            f.points.length) + (f.stroke ? 0.02 : 0);
+      for (const f of this.faces) f.depth = depth(f);
+      this.faces.sort((a, b) => {
+        if (a.partIndex !== b.partIndex)
+          return (
+            (a.points.reduce((s, p) => s + this.raw(p)[2], 0) /
+              a.points.length) -
+            (b.points.reduce((s, p) => s + this.raw(p)[2], 0) /
+              b.points.length)
+          );
+        if (Boolean(a.el) !== Boolean(b.el)) return a.el ? 1 : -1;
+        return a.depth - b.depth;
+      });
+      const lastPartFace = new Map(
+        this.faces.map((face) => [face.partIndex, face]),
+      );
+      for (const face of this.faces) {
+        ctx.globalAlpha = face.opacity ?? 1;
+        const selected =
+          this.found?.parts?.[face.partIndex] &&
+          lastPartFace.get(face.partIndex) === face;
+        if (face.el) {
+          this.drawControl(face);
+          ctx.globalAlpha = face.opacity ?? 1;
+          if (selected) this.drawPartOutline(face.partIndex, 'success', 2.5);
+          continue;
+        }
+        ctx.beginPath();
+        face.points.forEach((p, i) => {
+          const q = this.project(p);
+          i ? ctx.lineTo(...q) : ctx.moveTo(...q);
+        });
+        if (!face.stroke || face.closed) ctx.closePath();
+        if (!face.stroke) {
+          ctx.fillStyle = this.colors[face.color];
+          ctx.fill();
+        }
+        if (face.stroke || face.line) {
+          ctx.strokeStyle = this.colors[face.stroke ? face.color : 'ink'];
+          ctx.lineWidth = face.weight || 0.8;
+          ctx.stroke();
+        }
+        if (selected) this.drawPartOutline(face.partIndex, 'success', 2.5);
+      }
+      ctx.globalAlpha = 1;
+      this.drawPieceHover();
+      this.drawPieceFocus();
+      this.drawMagnifier();
+    }
+  }
+
+  const { geometry, camera, controls, effects } = window.Flatpack;
+  Object.assign(
+    BookcaseScene.prototype,
+    geometry,
+    {
+      resize: camera.resize,
+      raw: camera.raw,
+      project: camera.project,
+    },
+    controls,
+    effects,
+    window.Flatpack.bookcasePoses,
+  );
+  // Bookcase has no cam-turn buttons; keep hover/focus bindings safe.
+  const baseBind = BookcaseScene.prototype.bindInteractions;
+  BookcaseScene.prototype.bindInteractions = function bindInteractions() {
+    this.camButtons = this.camButtons || [];
+    baseBind.call(this);
+  };
+  BookcaseScene.prototype.partControl = function partControl(part) {
+    return this.labels[part]?.querySelector?.('input') || this.labels[part];
+  };
+
+  window.Flatpack.BookcaseScene = BookcaseScene;
+  window.BookcaseScene = BookcaseScene;
+})();

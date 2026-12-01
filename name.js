@@ -17,11 +17,13 @@
     const translated = !suppressed && (pinned || hovering || focused);
     toggle.dataset.translated = String(translated);
     toggle.setAttribute('aria-pressed', String(translated));
+    const swedishName =
+      toggle.querySelector('.name-swedish')?.textContent || 'TIGERTASS';
     toggle.setAttribute(
       'aria-label',
       translated
         ? `${english.textContent}. Click to restore Swedish.`
-        : 'TIGERTASS. Click to keep the English translation.',
+        : `${swedishName}. Click to keep the English translation.`,
     );
     toggle
       .querySelector('.name-swedish')
@@ -48,7 +50,9 @@
             });
           },
         });
-        const result = (await translator.translate('tigertass')).trim();
+        const word =
+          window.Flatpack?.activeTranslateWord || 'tigertass';
+        const result = (await translator.translate(word)).trim();
         if (result) english.textContent = result.toLocaleUpperCase('en');
         availability = 'available';
         status.textContent = 'Translated on this device with Chrome.';

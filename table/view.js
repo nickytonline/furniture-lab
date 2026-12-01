@@ -33,7 +33,7 @@
         app.state.camTurns[app.state.selectedJoint] >= 0.999 ||
         app.jointFrame !== null;
       document
-        .querySelectorAll('[data-joint]')
+        .querySelectorAll('#furniture-tigertass [data-joint]')
         .forEach((el, i) =>
           el.setAttribute(
             'aria-pressed',
@@ -203,9 +203,9 @@
         `${found} of ${app.parts.length} pieces found`;
       $('assemble-legs').disabled = false;
       $('manual-assembly').disabled = !app.canGo(2);
-      document.querySelector('.inventory-panel').dataset.ready = String(
-        found === app.parts.length,
-      );
+      document
+        .querySelector('#furniture-tigertass .inventory-panel')
+        .dataset.ready = String(found === app.parts.length);
       $('inventory-status').textContent =
         found === app.parts.length
           ? finding
@@ -225,7 +225,9 @@
       $('next').disabled = !app.canGo(app.state.step + 1);
       $('next').textContent = app.state.step === 3 ? 'Last step' : 'Next step';
       $('finished').hidden = count !== 4;
-      document.querySelectorAll('[data-step]').forEach((button, i) => {
+      document
+        .querySelectorAll('#furniture-tigertass [data-step]')
+        .forEach((button, i) => {
         button.disabled = !app.canGo(i);
         if (i === app.state.step) button.setAttribute('aria-current', 'step');
         else button.removeAttribute('aria-current');
