@@ -50,6 +50,8 @@
   ];
 
   // Canvas-labeled parts (indices match bookcase/poses.js label slots).
+  // 0–10 boards, 11–22 cam screws, 23–34 cams, 35 screwdriver,
+  // 36–51 dowels, 52–67 shelf pins, 68–85 back fasteners.
   const canvasPartIds = [
     'book-part-side-1',
     'book-part-side-2',
@@ -65,6 +67,9 @@
     ...Array.from({ length: 12 }, (_, i) => `book-part-camscrew-${i + 1}`),
     ...Array.from({ length: 12 }, (_, i) => `book-part-cam-${i + 1}`),
     'book-part-screwdriver',
+    ...Array.from({ length: 16 }, (_, i) => `book-part-dowel-${i + 1}`),
+    ...Array.from({ length: 16 }, (_, i) => `book-part-pin-${i + 1}`),
+    ...Array.from({ length: 18 }, (_, i) => `book-part-fastener-${i + 1}`),
   ];
 
   const inventoryGroups = [
@@ -92,27 +97,37 @@
   function ensureHardwareInputs(form) {
     const mount = $('book-hardware-mount');
     if (!mount || mount.dataset.ready === 'true') return;
-    const make = (id, name, label) => {
+    // Drawable labels so tray hardware matches packing-list checkboxes.
+    const make = (id, name, labelText, short) => {
       if ($(id)) return;
+      const label = document.createElement('label');
+      label.className = 'part-label hardware-label';
+      label.id = `label-${id}`;
+      label.setAttribute('drawable', '');
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.id = id;
       input.name = name;
       input.value = id;
       input.required = true;
-      input.setAttribute('aria-label', label);
-      input.className = 'book-inventory-check';
-      mount.append(input);
+      input.setAttribute('aria-label', labelText);
+      const span = document.createElement('span');
+      span.setAttribute('aria-hidden', 'true');
+      span.textContent = short;
+      label.append(input, span);
+      // Keep inputs in the parts form for validation; labels paint on canvas.
+      (form || mount).append(label);
     };
     for (let i = 1; i <= 16; i++)
-      make(`book-part-dowel-${i}`, 'dowels', `Dowel W, ${i} of 16`);
+      make(`book-part-dowel-${i}`, 'dowels', `Dowel W, ${i} of 16`, 'W');
     for (let i = 1; i <= 16; i++)
-      make(`book-part-pin-${i}`, 'pins', `Shelf pin P, ${i} of 16`);
+      make(`book-part-pin-${i}`, 'pins', `Shelf pin P, ${i} of 16`, 'P');
     for (let i = 1; i <= 18; i++)
       make(
         `book-part-fastener-${i}`,
         'fasteners',
         `Back fastener F, ${i} of 18`,
+        'F',
       );
     mount.dataset.ready = 'true';
   }

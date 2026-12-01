@@ -192,6 +192,7 @@ function bootBookcase() {
       createElement(tag) {
         if (tag === 'canvas') return bitmapCanvas();
         const el = {
+          tagName: String(tag).toUpperCase(),
           type: '',
           id: '',
           name: '',
@@ -199,9 +200,26 @@ function bootBookcase() {
           required: false,
           className: '',
           checked: false,
+          textContent: '',
           dataset: {},
+          children: [],
           setAttribute(k, v) {
             this[k] = v;
+          },
+          append(...kids) {
+            for (const kid of kids) {
+              this.children.push(kid);
+              if (kid?.id) elements[kid.id] = kid;
+            }
+          },
+          querySelector(sel) {
+            if (sel === 'input')
+              return this.children.find((c) => c.tagName === 'INPUT') || null;
+            return null;
+          },
+          closest(sel) {
+            if (sel === 'label' && this.tagName === 'LABEL') return this;
+            return null;
           },
           addEventListener() {},
         };
@@ -215,10 +233,9 @@ function bootBookcase() {
   };
   context.window = context;
   bookRoot.append = () => {};
-  // Mount hardware host behaves like an element.
-  elements['book-hardware-mount'].append = (child) => {
+  const registerHardware = (child) => {
     created.push(child);
-    if (child.id) {
+    if (child?.id) {
       elements[child.id] = {
         ...elements[child.id],
         ...child,
@@ -230,10 +247,35 @@ function bootBookcase() {
         dispatch(name) {
           this._l?.[name]?.({ target: this });
         },
+        querySelector:
+          child.querySelector?.bind(child) ||
+          ((sel) =>
+            sel === 'input'
+              ? child.children?.find((c) => c.tagName === 'INPUT') || child
+              : null),
       };
     }
+    // Nested inputs inside drawable labels must resolve by id.
+    for (const nested of child?.children || []) {
+      if (nested?.id) {
+        elements[nested.id] = {
+          ...nested,
+          checked: false,
+          required: true,
+          addEventListener(name, fn) {
+            (this._l ||= {})[name] = fn;
+          },
+          closest(sel) {
+            if (sel === 'label') return elements[child.id] || child;
+            return null;
+          },
+        };
+      }
+    }
   };
+  elements['book-hardware-mount'].append = registerHardware;
   elements['book-hardware-mount'].dataset = {};
+  elements['book-parts-form'].append = registerHardware;
 
   vm.createContext(context);
   // Minimal Flatpack timing + math from real sources, then bookcase stack.
@@ -276,7 +318,7 @@ test('bookcase inventory gates the next step and scrub builds poses', () => {
   const app = context.Flatpack.bookcaseApp;
   app.bind();
   assert.equal(app.canGo(1), false);
-  assert.ok(app.parts.length > 40, 'tracks boards and hardware instances');
+  assert.equal(app.parts.length, 86, 'tracks full BILLY packing-list instances');
   app.state.parts = app.state.parts.map(() => true);
   app.state.bypassInventory = false;
   app.state.completed[0] = true;
@@ -290,6 +332,26 @@ test('bookcase inventory gates the next step and scrub builds poses', () => {
   assert.ok(app.scene.faces.length > 10);
   app.save();
   assert.match(context.localStorage.lastKey || '', /hyllbjorn/);
+});
+
+test('exploded tray shows every packing-list fastener count', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.amount = 0;
+  app.scene.build();
+  const parts = new Map();
+  for (const f of app.scene.faces) {
+    if (f.stroke || f.el) continue;
+    if (!parts.has(f.kind)) parts.set(f.kind, new Set());
+    parts.get(f.kind).add(f.partIndex);
+  }
+  assert.equal(parts.get('camscrew')?.size, 12, '12 cam screws on tray');
+  assert.equal(parts.get('cam')?.size, 12, '12 cam locks on tray');
+  assert.equal(parts.get('dowel')?.size, 16, '16 dowels on tray');
+  assert.equal(parts.get('pin')?.size, 16, '16 shelf pins on tray');
+  assert.equal(parts.get('fastener')?.size, 18, '18 back fasteners on tray');
+  assert.equal(parts.get('screwdriver')?.size, 1, 'screwdriver on tray');
 });
 
 test('bookcase 1× Assemble matches TIGERTASS wall-clock and speed shortens it', () => {

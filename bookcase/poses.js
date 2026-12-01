@@ -303,31 +303,44 @@
         }
       }
 
-      // Dowels first (BILLY §1): into board edge holes before any screw driving.
+      // Dowels first (BILLY §1): 16 total — 2 per board end (front/back) × 4 boards × 2 sides.
       const dowelLen = 22;
       const dowelPhase = smooth(clamp(a / (phase.prepared * screwWindow)));
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 16; i++) {
         if (buryJointHardware) break;
-        const parked = [ox - 480 + (i % 4) * 48, oy - 620, 10];
-        const board = boardCenters[i % 4];
-        const side = i < 4 ? -1 : 1;
+        const boardIdx = i % 4;
+        const slot = Math.floor(i / 4); // 0–1 left front/back, 2–3 right front/back
+        const side = slot < 2 ? -1 : 1;
+        const yOff = (slot % 2 === 0 ? -1 : 1) * (boardCenters[boardIdx].d * 0.28);
+        const parked = [
+          ox - 520 + (i % 8) * 36,
+          oy - 640 - Math.floor(i / 8) * 44,
+          10,
+        ];
+        const board = boardCenters[boardIdx];
         const edgeX = board.center[0] + side * (board.w / 2);
-        const seated = [edgeX, board.center[1], board.center[2]];
-        const fit = smooth(clamp((dowelPhase - i * 0.06) / 0.45));
+        const seated = [edgeX, board.center[1] + yOff, board.center[2]];
+        const fit = smooth(clamp((dowelPhase - i * 0.04) / 0.4));
         this.partKind = 'dowel';
         this.partIndex = 36 + i;
-        this.cylinder(
-          axialX(mix(parked, seated, fit), -side, 0),
-          3.5,
-          dowelLen,
-        );
+        const center = mix(parked, seated, fit);
+        this.cylinder(axialX(center, -side, 0), 3.5, dowelLen);
+        if (this.labels[36 + i] && fit < 0.85) {
+          this.partCaption(this.labels[36 + i], center);
+        }
       }
 
-      // Shelf pins: into side-panel face holes, only the proud head stays visible.
-      for (let i = 0; i < 8; i++) {
-        const shelf = Math.floor(i / 2);
-        const side = i % 2 === 0 ? -1 : 1;
-        const parked = [ox + 560, oy + 100 + shelf * 50, 8];
+      // Shelf pins: 16 total — 4 per shelf (front/back × left/right).
+      for (let i = 0; i < 16; i++) {
+        const shelf = Math.floor(i / 4);
+        const slot = i % 4; // 0 L-front, 1 L-back, 2 R-front, 3 R-back
+        const side = slot < 2 ? -1 : 1;
+        const yOff = (slot % 2 === 0 ? -1 : 1) * (depth * 0.25);
+        const parked = [
+          ox + 480 + (i % 8) * 28,
+          oy - 300 - Math.floor(i / 8) * 42,
+          8,
+        ];
         const panel = side < 0 ? leftSide : rightSide;
         const innerFaceX = panel[0] - side * (thickness / 2);
         const shaftIn = thickness * 0.55;
@@ -336,13 +349,13 @@
         const tipX = innerFaceX + side * shaftIn;
         const seated = [
           tipX - side * (pinLen / 2),
-          panel[1] + (i % 2 === 0 ? -depth * 0.25 : depth * 0.25),
+          panel[1] + yOff,
           shelfHeights[shelf],
         ];
         const local = clamp((shelfT - shelf * 0.12) / 0.35);
         const fit = smooth(local);
         this.partKind = 'pin';
-        this.partIndex = 44 + i;
+        this.partIndex = 52 + i;
         const center = mix(parked, seated, fit);
         if (fit > 0.92) {
           // Seated: draw only the proud head inside the case, not the buried shaft.
@@ -354,6 +367,40 @@
           this.cylinder(axialX(headCenter, side, 0), 2.8, headProud);
         } else {
           this.cylinder(axialX(center, side, 0), 2.6, pinLen);
+          if (this.labels[52 + i] && fit < 0.85) {
+            this.partCaption(this.labels[52 + i], center);
+          }
+        }
+      }
+
+      // Back fasteners (nails/screws): 18 on the tray, then into the back edges.
+      for (let i = 0; i < 18; i++) {
+        const parked = [
+          ox - 40 + (i % 9) * 30,
+          oy - 720 - Math.floor(i / 9) * 36,
+          6,
+        ];
+        // Seat along top / fixed / bottom rear edges once the back slides in.
+        const row = Math.floor(i / 6);
+        const col = i % 6;
+        const z =
+          row === 0
+            ? boardZ.top
+            : row === 1
+              ? boardZ.fixed
+              : boardZ.bottom;
+        const seated = [
+          ox - width * 0.35 + col * ((width * 0.7) / 5),
+          oy + depth / 2 - 4,
+          z,
+        ];
+        const fit = smooth(clamp((backT - i * 0.02) / 0.55));
+        this.partKind = 'fastener';
+        this.partIndex = 68 + i;
+        const center = mix(parked, seated, fit);
+        this.cylinder(transform(center, 0, Math.PI / 2), 1.6, 14);
+        if (this.labels[68 + i] && fit < 0.85) {
+          this.partCaption(this.labels[68 + i], center);
         }
       }
 

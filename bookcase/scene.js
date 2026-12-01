@@ -144,7 +144,7 @@
       // is never covered by a shelf. Proud screw heads and cams paint after wood.
       const caseLayer = (kind) => {
         if (kind === 'back') return 0;
-        if (kind === 'dowel') return 1;
+        if (kind === 'dowel' || kind === 'fastener') return 1;
         if (
           kind === 'plinth' ||
           kind === 'bottom' ||
