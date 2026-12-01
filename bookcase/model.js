@@ -23,6 +23,6 @@
     boardZ,
     shelfHeights,
     sideOffset: width / 2 - thickness / 2,
-    partCount: 75,
+    partCount: 86,
   });
 })();

@@ -128,45 +128,43 @@
           : f.points.reduce((sum, p) => sum + this.raw(p)[2], 0) /
             f.points.length) + (f.stroke ? 0.02 : 0);
       for (const f of this.faces) f.depth = depth(f);
-      // Part mid-depth (table-style). Face centroids on a tall back panel
-      // otherwise outrank low shelves and paint the back over them.
-      const partDepth = new Map();
+      // Isometric depth ≈ x + y + k·z, so tall panels' mid-Z outranks low
+      // shelves. Sort parts by XY centroid at a shared reference height so
+      // near/far sides and shelves stack like a real bookcase: far side and
+      // back behind shelves; near side covers shelf ends.
+      const model = window.Flatpack.bookcaseModel;
+      const refZ = model.height / 2;
+      const partMeta = new Map();
       for (const f of this.faces) {
-        if (!partDepth.has(f.partIndex)) partDepth.set(f.partIndex, []);
-        partDepth.get(f.partIndex).push(...f.points.map((p) => this.raw(p)[2]));
-      }
-      for (const [part, values] of partDepth)
-        partDepth.set(part, (Math.min(...values) + Math.max(...values)) / 2);
-      // Once the case is closed, force structural paint order so the back
-      // stays behind shelves/sides regardless of height in the depth metric.
-      const phase = window.Flatpack.bookcaseTiming.unitPhase;
-      // Closed case: back first, shelves/boards next, then sides so a side panel
-      // is never covered by a shelf. Proud screw heads and cams paint after wood.
-      const caseLayer = (kind) => {
-        if (kind === 'back') return 0;
-        if (kind === 'dowel' || kind === 'fastener') return 1;
-        if (
-          kind === 'plinth' ||
-          kind === 'bottom' ||
-          kind === 'fixed' ||
-          kind === 'top' ||
-          kind === 'shelf'
-        )
-          return 2;
-        if (kind === 'side') return 3;
-        if (kind === 'camscrew' || kind === 'pin' || kind === 'cam') return 4;
-        if (kind === 'screwdriver') return 5;
-        return 2;
-      };
-      const useLayers = this.amount >= phase.frameClosed;
-      this.faces.sort((a, b) => {
-        if (a.partIndex !== b.partIndex) {
-          if (useLayers) {
-            const layer = caseLayer(a.kind) - caseLayer(b.kind);
-            if (layer) return layer;
-          }
-          return partDepth.get(a.partIndex) - partDepth.get(b.partIndex);
+        if (!partMeta.has(f.partIndex))
+          partMeta.set(f.partIndex, { xs: [], ys: [], kind: f.kind });
+        const meta = partMeta.get(f.partIndex);
+        for (const p of f.points) {
+          meta.xs.push(p[0]);
+          meta.ys.push(p[1]);
         }
+      }
+      const partDepth = new Map();
+      for (const [part, meta] of partMeta) {
+        const cx = (Math.min(...meta.xs) + Math.max(...meta.xs)) / 2;
+        const cy = (Math.min(...meta.ys) + Math.max(...meta.ys)) / 2;
+        let d = this.raw([cx, cy, refZ])[2];
+        // Back lives behind open bays; shelves still cover it where they meet.
+        if (meta.kind === 'back') d -= 1e4;
+        // Buried joint metal under wood; proud heads/cams slightly in front.
+        if (meta.kind === 'dowel' || meta.kind === 'fastener') d -= 8;
+        if (
+          meta.kind === 'camscrew' ||
+          meta.kind === 'pin' ||
+          meta.kind === 'cam' ||
+          meta.kind === 'screwdriver'
+        )
+          d += 8;
+        partDepth.set(part, d);
+      }
+      this.faces.sort((a, b) => {
+        if (a.partIndex !== b.partIndex)
+          return partDepth.get(a.partIndex) - partDepth.get(b.partIndex);
         if (Boolean(a.el) !== Boolean(b.el)) return a.el ? 1 : -1;
         if (Boolean(a.stroke) !== Boolean(b.stroke)) return a.stroke ? 1 : -1;
         return a.depth - b.depth;

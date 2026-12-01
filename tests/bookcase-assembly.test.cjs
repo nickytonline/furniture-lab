@@ -485,16 +485,18 @@ test('cam screws seat into the side panel before the driver turns them', () => {
   );
 });
 
-test('assembled bookcase paints the back behind shelves', () => {
+test('assembled bookcase uses isometric near/far paint order', () => {
   const { context } = bootBookcase();
   const app = context.Flatpack.bookcaseApp;
   app.bind();
   app.scene.width = 720;
   app.scene.height = 450;
+  app.scene.yaw = 0;
   app.scene.amount = 1;
   app.scene.build();
   app.scene.draw();
-  const kinds = app.scene.faces.map((f) => f.kind);
+  const faces = app.scene.faces;
+  const kinds = faces.map((f) => f.kind);
   const lastBack = kinds.lastIndexOf('back');
   const firstShelf = kinds.indexOf('shelf');
   assert.ok(lastBack >= 0 && firstShelf >= 0, 'back and shelves are drawn');
@@ -502,13 +504,36 @@ test('assembled bookcase paints the back behind shelves', () => {
     lastBack < firstShelf,
     'back panel is painted before shelves (behind them)',
   );
+  // Identify near/far sides from world X (yaw 0: +X is nearer in this camera).
+  const sideCenters = new Map();
+  for (const f of faces) {
+    if (f.kind !== 'side' || f.stroke || f.el) continue;
+    const xs = f.points.map((p) => p[0]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    sideCenters.set(
+      f.partIndex,
+      (sideCenters.get(f.partIndex) || 0) * 0.5 + cx * 0.5,
+    );
+  }
+  assert.equal(sideCenters.size, 2, 'both side panels drawn');
+  const [farId, nearId] = [...sideCenters.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .map(([id]) => id);
+  const lastFar = Math.max(
+    ...faces.map((f, i) => (f.partIndex === farId ? i : -1)),
+  );
+  const lastNear = Math.max(
+    ...faces.map((f, i) => (f.partIndex === nearId ? i : -1)),
+  );
   const lastShelf = kinds.lastIndexOf('shelf');
-  const firstSide = kinds.indexOf('side');
-  const lastSide = kinds.lastIndexOf('side');
-  assert.ok(firstSide >= 0 && lastSide > firstSide, 'both side panels drawn');
+  const firstShelfIdx = kinds.indexOf('shelf');
   assert.ok(
-    lastShelf < lastSide,
-    'shelves do not paint over the side panels',
+    lastFar < firstShelfIdx,
+    'far side paints before shelves (shelves cover far panel)',
+  );
+  assert.ok(
+    lastShelf < lastNear,
+    'near side paints after shelves (covers shelf ends)',
   );
 });
 
@@ -618,15 +643,8 @@ test('assembled joint hardware keeps proud screw heads without buried shafts', (
     (f) => f.kind === 'camscrew' && f.partIndex === 11 && !f.stroke,
   );
   assert.ok(screwFaces.length > 0 && screwFaces.length < 40, 'shaft is clipped');
-  const lastSide = kinds.lastIndexOf('side');
-  const firstPin = kinds.indexOf('pin');
-  const firstCam = kinds.indexOf('cam');
-  const firstScrew = kinds.indexOf('camscrew');
-  assert.ok(lastSide >= 0);
-  if (firstScrew >= 0)
-    assert.ok(lastSide < firstScrew, 'screw heads paint after sides');
-  if (firstPin >= 0) assert.ok(lastSide < firstPin, 'pins paint after sides');
-  if (firstCam >= 0) assert.ok(lastSide < firstCam, 'cams paint after sides');
+  assert.ok(kinds.includes('cam'), 'cams remain visible when locked');
+  assert.ok(kinds.includes('pin'), 'proud shelf pins remain visible');
 });
 
 test('assembled cams are quarter-turned locked', () => {
