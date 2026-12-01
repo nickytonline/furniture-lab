@@ -55,7 +55,7 @@
       };
 
       // Side panels — slide in from left/right while framing.
-      const sideGap = 180 * explode;
+      const sideGap = 120 * explode;
       placeBoard(
         'side',
         0,
@@ -83,7 +83,7 @@
         ['top', 5, boardZ.top, width - thickness * 2, depth - 8, 5],
       ];
       boards.forEach(([kind, index, z, w, d, label], i) => {
-        const parked = [ox - 220 + i * 110, oy + 320, 20];
+        const parked = [ox - 160 + i * 95, oy + 220, 24 + i * 8];
         const seated = [ox, oy, z];
         const center = mix(parked, seated, clamp(prep * 0.35 + frame * 0.65));
         placeBoard(kind, index, center, w, d, thickness, label);

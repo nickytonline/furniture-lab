@@ -457,8 +457,14 @@
     activate() {
       this.active = true;
       if (!this.scene) this.bind();
-      else this.scene.resize();
       this.render();
+      // Panel may still be laying out after unhiding; redraw once sized.
+      const redraw = () => this.scene?.resize();
+      redraw();
+      requestAnimationFrame(() => {
+        redraw();
+        requestAnimationFrame(redraw);
+      });
     },
     deactivate() {
       this.active = false;

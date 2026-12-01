@@ -10,7 +10,8 @@
     ) {
       Object.assign(this, {
         canvas,
-        labels: labels.filter(Boolean),
+        // Keep label slots aligned with pose indices (do not compact holes).
+        labels: labels.slice(),
         camButtons: [],
         camTurns: [0, 0, 0, 0],
         camTool: null,
@@ -29,7 +30,7 @@
       this.magnifierEnabled = false;
       this.hoverFrame = null;
       this.native =
-        typeof this.ctx.drawElementImage === 'function' &&
+        typeof this.ctx?.drawElementImage === 'function' &&
         typeof canvas.requestPaint === 'function';
       canvas.dataset.native = String(this.native);
       const style = getComputedStyle(document.documentElement);
@@ -53,9 +54,9 @@
           'white',
         ].map((k) => [k, style.getPropertyValue(`--color-${k}`).trim()]),
       );
-      if (this.native && labels.length)
+      if (this.native && this.labels.some(Boolean))
         canvas.addEventListener('paint', () => this.draw());
-      else if (labels.length) {
+      else if (this.labels.some(Boolean)) {
         const note = document.getElementById('book-support-note');
         if (note) note.hidden = false;
         for (const child of Array.from(canvas.children))
@@ -213,10 +214,28 @@
   const baseBind = BookcaseScene.prototype.bindInteractions;
   BookcaseScene.prototype.bindInteractions = function bindInteractions() {
     this.camButtons = this.camButtons || [];
-    baseBind.call(this);
+    // effects.bindInteractions iterates labels; skip empty pose slots.
+    const labels = this.labels;
+    this.labels = labels.filter(Boolean);
+    try {
+      baseBind.call(this);
+    } finally {
+      this.labels = labels;
+    }
   };
   BookcaseScene.prototype.partControl = function partControl(part) {
     return this.labels[part]?.querySelector?.('input') || this.labels[part];
+  };
+  BookcaseScene.prototype.prepareControls = function prepareControls() {
+    const drawn = new Set(this.faces.filter((f) => f.el).map((f) => f.el));
+    for (const el of [...this.labels.filter(Boolean), ...this.camButtons]) {
+      const shown = drawn.has(el);
+      if (this.native) {
+        if (el.inert !== !shown) el.inert = !shown;
+        if (!shown && typeof this.canvas.clearElementGeometry === 'function')
+          this.canvas.clearElementGeometry(el);
+      } else el.hidden = !shown;
+    }
   };
 
   window.Flatpack.BookcaseScene = BookcaseScene;

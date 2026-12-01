@@ -366,7 +366,8 @@ input[type='checkbox'] {
   position: relative;
   height: 585px;
 }
-#assembly {
+#assembly,
+#book-assembly {
   display: block;
   width: 100%;
   height: 100%;
@@ -763,11 +764,14 @@ input[type='checkbox'] {
   color: var(--color-accent);
   border-color: var(--color-accent);
 }
-#assembly {
+#assembly,
+#book-assembly {
   touch-action: none;
 }
 #assembly[data-manipulating='true'],
-#assembly[data-manipulating='true'] * {
+#assembly[data-manipulating='true'] *,
+#book-assembly[data-manipulating='true'],
+#book-assembly[data-manipulating='true'] * {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1064,7 +1068,9 @@ input[type='checkbox'] {
 
 /* Native controls keep their semantics; their complete 3D piece shows focus. */
 #assembly[data-native='true'] .part-label:focus-within,
-#assembly[data-native='true'] :focus-visible {
+#assembly[data-native='true'] :focus-visible,
+#book-assembly[data-native='true'] .part-label:focus-within,
+#book-assembly[data-native='true'] :focus-visible {
   outline: none;
 }
 .packing-list tr[data-complete='true'] {
