@@ -34,9 +34,9 @@
     {
       title: 'Fit the back.',
       description:
-        'Slide the back panel into the rear grooves of the sides, then fasten it through the top, fixed shelf, and bottom.',
-      tip: 'Keep the frame square while the back slides in the grooves.',
-      needs: '1 back panel · 18 back fasteners',
+        'Slide the back panel into the rear grooves of the sides. The case turns to show the back; hammer each fastener home.',
+      tip: 'Keep the frame square while the back slides in. The hammer jumps nail to nail.',
+      needs: '1 back panel · 18 back fasteners · hammer',
       view: phase.backFitted,
     },
     {

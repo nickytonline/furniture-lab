@@ -89,13 +89,14 @@
       const top = Math.min(...projected.map((p) => p[1])) - 20;
       const right = Math.max(...projected.map((p) => p[0])) + 20;
       const bottom = Math.max(...projected.map((p) => p[1])) + 36;
-      const availableWidth = Math.max(1, this.width - 24);
-      const availableHeight = Math.max(1, this.height - 24);
+      // Fill more of the white canvas — explode used to shrink the fit.
+      const availableWidth = Math.max(1, this.width - 12);
+      const availableHeight = Math.max(1, this.height - 12);
       const scale = Math.min(
         availableWidth / Math.max(1, right - left),
         availableHeight / Math.max(1, bottom - top),
       );
-      this.scale = scale * this.zoom;
+      this.scale = scale * this.zoom * 1.22;
       this.ox = this.width / 2 - ((left + right) / 2) * this.scale;
       this.oy = this.height / 2 - ((top + bottom) / 2) * this.scale;
     }
@@ -186,7 +187,12 @@
         )
           return 2;
         if (kind === 'side' && partIndex === nearSide) return 3;
-        if (kind === 'camscrew' || kind === 'pin' || kind === 'screwdriver')
+        if (
+          kind === 'camscrew' ||
+          kind === 'pin' ||
+          kind === 'screwdriver' ||
+          kind === 'hammer'
+        )
           return 4;
         if (kind === 'side') return 3;
         return 2;

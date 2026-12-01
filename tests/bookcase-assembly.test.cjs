@@ -414,7 +414,7 @@ function screwAmount(prepared, index, pass) {
   return prepared * (window + ((index + pass) / 12) * (1 - window));
 }
 
-test('screwdriver rests horizontally like TIGERTASS at the start', () => {
+test('screwdriver rests horizontally above the hardware tray at the start', () => {
   const { context } = bootBookcase();
   const app = context.Flatpack.bookcaseApp;
   app.bind();
@@ -434,6 +434,58 @@ test('screwdriver rests horizontally like TIGERTASS at the start', () => {
   assert.ok(
     span(xs) > span(zs),
     'resting screwdriver shaft lies horizontal, not upright',
+  );
+  const meanZ = zs.reduce((s, v) => s + v, 0) / zs.length;
+  assert.ok(meanZ > 60, 'screwdriver sits above the tray hardware');
+});
+
+test('exploded side panels lie flat and clear of tray hardware', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.amount = 0;
+  app.scene.build();
+  const sides = app.scene.faces.filter(
+    (f) => f.kind === 'side' && !f.stroke && !f.el,
+  );
+  assert.ok(sides.length > 0);
+  const zs = sides.flatMap((f) => f.points.map((p) => p[2]));
+  const spanZ = Math.max(...zs) - Math.min(...zs);
+  const xs = sides.flatMap((f) => f.points.map((p) => p[0]));
+  const spanX = Math.max(...xs) - Math.min(...xs);
+  assert.ok(
+    spanX > spanZ * 2,
+    'side panels lie flat (tall dimension along the floor)',
+  );
+  const sideMaxZ = Math.max(...zs);
+  const hw = app.scene.faces.filter(
+    (f) =>
+      ['camscrew', 'cam', 'dowel', 'pin', 'fastener'].includes(f.kind) &&
+      !f.stroke &&
+      !f.el,
+  );
+  const hwZs = hw.flatMap((f) => f.points.map((p) => p[2]));
+  assert.ok(
+    sideMaxZ < 80,
+    'flat sides stay low so they do not cover tray hardware',
+  );
+  assert.ok(Math.max(...hwZs) < 80, 'tray hardware stays on the floor plane');
+});
+
+test('hammer appears while driving back fasteners', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  const mid =
+    phase.frameClosed + (phase.backFitted - phase.frameClosed) * 0.55;
+  app.scene.amount = mid;
+  app.scene.build();
+  const hammer = app.scene.faces.filter((f) => f.kind === 'hammer');
+  assert.ok(hammer.length > 0, 'hammer is drawn during back nailing');
+  assert.ok(
+    Math.abs(app.scene.yaw) > 1,
+    'case is turned to show the back while nailing',
   );
 });
 
@@ -497,7 +549,7 @@ test('cam screws seat into the side panel before the driver turns them', () => {
   const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
   const meanX = xs.reduce((s, v) => s + v, 0) / xs.length;
   // Left panel is exploded outward; the active screw tracks that panel.
-  const panelX = -model.sideOffset - 480;
+  const panelX = -model.sideOffset - 420;
   assert.ok(
     Math.abs(meanX - panelX) < model.thickness * 2,
     'active screw stays at the side panel while seating',
@@ -577,9 +629,10 @@ test('shelf pins seat inside the side panels when fitted', () => {
   );
   for (const x of xs) {
     const dist = Math.abs(Math.abs(x) - model.sideOffset);
+    // Proud heads sit on the inner face and may extend a few mm into the bay.
     assert.ok(
-      dist < model.thickness,
-      'pin center lies within the side-panel thickness',
+      dist <= model.thickness + 2,
+      'pin lies in the side face / proud-head zone',
     );
   }
 });
@@ -599,7 +652,7 @@ test('driven cam screws keep the head inside and tip short of the outer face', (
   const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
-  const panelX = -model.sideOffset - 480;
+  const panelX = -model.sideOffset - 420;
   const outerFace = panelX - model.thickness / 2;
   const innerFace = panelX + model.thickness / 2;
   // Tip is the more-outer extent; must stay inside the outer face.

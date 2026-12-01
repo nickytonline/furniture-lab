@@ -39,24 +39,50 @@
       const boardSeat = smooth(clamp(frame / 0.4));
       const sideClose = smooth(clamp((frame - 0.35) / 0.45));
       const camStage = smooth(clamp((frame - 0.55) / 0.4));
-      const sideGap = 480 * (1 - sideClose);
-      const toolRest = [ox - 520, oy - 560, 16];
-      // Match TIGERTASS: horizontal shaft on the tray (pitch = π/2).
+      const sideGap = 420 * (1 - sideClose);
+      // Inventory: sides lie flat and clear of the hardware tray; they stand
+      // before cam-screw driving (first ~15% of prep), then close in frame.
+      const sideStand = smooth(clamp(a / (phase.prepared * 0.15)));
+      const sidePitch = (Math.PI / 2) * (1 - sideStand);
+      // Screwdriver above the tray pile, same isometric rest as TIGERTASS.
+      const toolRest = [ox - 80, oy - 380, 110];
       const toolRestPose = (center = toolRest) =>
         transform(center, -Math.PI / 5, Math.PI / 2);
 
       // Label CSS under #furniture-hyllbjorn is 44×28 — keep control() in sync.
       const labelW = 44,
         labelH = 28;
-      const placeBoard = (kind, index, center, w, d, h, labelIndex) => {
+      const placeBoard = (
+        kind,
+        index,
+        center,
+        w,
+        d,
+        h,
+        labelIndex,
+        yaw = 0,
+        pitch = 0,
+      ) => {
         this.partKind = kind;
         this.partIndex = index;
-        const t = transform(center, 0, 0);
+        const t = transform(center, yaw, pitch);
         this.cube(t, w, d, h);
         if (labelIndex == null || !this.labels[labelIndex]) return;
         if (kind === 'side') {
-          // Inner face mid-height so the tag sits on the panel, not the thin top.
           const inward = center[0] < ox ? 1 : -1;
+          if (pitch > 0.2) {
+            // Flat on the floor: tag on the upward face.
+            this.control(
+              this.labels[labelIndex],
+              t,
+              [-labelW / 2, -labelH / 2, h / 2 + 0.4],
+              [1, 0, 0],
+              [0, 1, 0],
+              labelW,
+              labelH,
+            );
+            return;
+          }
           this.control(
             this.labels[labelIndex],
             t,
@@ -80,7 +106,6 @@
           );
           return;
         }
-        // Horizontal boards / shelves: centered on the upper face.
         this.control(
           this.labels[labelIndex],
           t,
@@ -92,16 +117,44 @@
         );
       };
 
-      // Side panels: wide apart at start, close only after boards have seated.
-      const sideShiftY = -80 * (1 - sideClose);
-      const leftSide = add(origin, [-sideOffset - sideGap, sideShiftY, height / 2]);
-      const rightSide = add(origin, [
+      // Side panels: flat + clear of hardware at start; stand; then close.
+      const sideShiftY = -60 * (1 - sideClose);
+      const leftFlat = [ox - 820, oy + 420, thickness / 2 + 4];
+      const rightFlat = [ox + 820, oy + 420, thickness / 2 + 4];
+      const leftUpright = add(origin, [
+        -sideOffset - sideGap,
+        sideShiftY,
+        height / 2,
+      ]);
+      const rightUpright = add(origin, [
         sideOffset + sideGap,
         sideShiftY,
         height / 2,
       ]);
-      placeBoard('side', 0, leftSide, thickness, depth, height, 0);
-      placeBoard('side', 1, rightSide, thickness, depth, height, 1);
+      const leftSide = mix(leftFlat, leftUpright, sideStand);
+      const rightSide = mix(rightFlat, rightUpright, sideStand);
+      placeBoard(
+        'side',
+        0,
+        leftSide,
+        thickness,
+        depth,
+        height,
+        0,
+        0,
+        sidePitch,
+      );
+      placeBoard(
+        'side',
+        1,
+        rightSide,
+        thickness,
+        depth,
+        height,
+        1,
+        0,
+        sidePitch,
+      );
 
       // BILLY cam screws: shaft into the side-panel face hole, head proud on the
       // inner face — never through the outer face (AA-2289108 step 2).
@@ -151,7 +204,7 @@
         );
       };
 
-      // Structural boards: widely parked, then seat before the sides close.
+      // Structural boards: spaced explode (not stacked), then seat before sides close.
       const boards = [
         ['plinth', 2, boardZ.plinth, width - thickness * 2, 36, 2],
         ['bottom', 3, boardZ.bottom, width - thickness * 2, depth - 8, 3],
@@ -159,7 +212,11 @@
         ['top', 5, boardZ.top, width - thickness * 2, depth - 8, 5],
       ];
       const boardCenters = boards.map(([kind, index, z, w, d, label], i) => {
-        const parked = [ox - 480 + i * 260, oy + 560, 18];
+        const parked = [
+          ox - 720 + i * 400,
+          oy + 680 + (i % 2) * 90,
+          36 + i * 28,
+        ];
         const seated = [ox, oy, z];
         const center = mix(parked, seated, boardSeat);
         placeBoard(kind, index, center, w, d, thickness, label);
@@ -202,9 +259,13 @@
         );
       }
 
-      // Shelves — parked well clear, then lowered onto pins (BILLY final).
+      // Shelves — widely spaced explode, then lowered onto pins (BILLY final).
       shelfHeights.forEach((z, i) => {
-        const parked = [ox + 520, oy + 180 + i * 120, 22];
+        const parked = [
+          ox + 700 + (i % 2) * 60,
+          oy - 40 + i * 210,
+          48 + i * 24,
+        ];
         const seated = [ox, oy, z];
         const local = clamp((shelfT - i * 0.12) / 0.4);
         placeBoard(
@@ -217,6 +278,21 @@
           7 + i,
         );
       });
+
+      // During back nailing, turn the case so the rear faces the camera.
+      if (a >= phase.frameClosed) {
+        const backSpan = phase.backFitted - phase.frameClosed;
+        const tBack = clamp((a - phase.frameClosed) / backSpan);
+        if (a < phase.backFitted) {
+          this.yaw = Math.PI * smooth(clamp(tBack / 0.28));
+        } else {
+          const tShelf = clamp(
+            (a - phase.backFitted) /
+              Math.max(1e-6, phase.shelvesFitted - phase.backFitted),
+          );
+          this.yaw = Math.PI * (1 - smooth(clamp(tShelf / 0.4)));
+        }
+      }
 
       // Fastener passes. Prep = dowels then cam screws (BILLY §1–2).
       let activeScrew = -1;
@@ -239,13 +315,16 @@
         camPass = clamp(camT * 12 - activeCam);
       }
 
-      // Cam screws: tray → hole → insert into face → then turn (BILLY step 2 / TIGERTASS).
-      // After seating, keep drawing the proud head; clip the buried shaft.
+      // Cam screws: tray → hole → insert → drive. Proud heads always remain.
       const buryJointHardware = a >= phase.frameClosed;
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
-        const parked = [ox - 200 + col * 48, oy - 360 - row * 55, 14 + row * 2];
+        const parked = [
+          ox - 280 + col * 52,
+          oy - 280 - row * 58,
+          16 + row * 2,
+        ];
         const g = screwGeom(i);
         const hover = screwHover(i);
         const home = screwHome(i);
@@ -263,10 +342,19 @@
         const sink = insert * 0.35 + drive * 0.65;
         const center = mix(atHole, home, sink);
         const angle = drive * Math.PI * 4;
-        const headOnly = sink >= 0.999;
         this.partKind = 'camscrew';
         this.partIndex = 11 + i;
-        drawCamScrew(center, g.side, angle, g.len, g.half, headOnly);
+        if (sink >= 0.999) {
+          // Explicit proud head on the inner face — never vanish after driving.
+          const headCenter = [
+            g.innerFaceX - g.side * (g.headProud * 0.4),
+            g.y,
+            g.z,
+          ];
+          this.cylinder(axialX(headCenter, g.side, angle), 5.4, 5, angle);
+        } else {
+          drawCamScrew(center, g.side, angle, g.len, g.half, false);
+        }
         if (this.labels[11 + i] && approach < 0.85) {
           const anchor = axialX(center, g.side)([0, 0, g.half]);
           this.partCaption(this.labels[11 + i], anchor);
@@ -278,7 +366,7 @@
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
-        const parked = [ox + 80 + col * 56, oy - 480 - row * 60, 12 + row * 2];
+        const parked = [ox + 40 + col * 56, oy - 420 - row * 58, 14 + row * 2];
         const seated = camSeat(i);
         let fit = 0,
           turn = 0;
@@ -303,19 +391,20 @@
         }
       }
 
-      // Dowels first (BILLY §1): 16 total — 2 per board end (front/back) × 4 boards × 2 sides.
+      // Dowels first (BILLY §1): 16 total — 2 per board end × 4 boards × 2 sides.
       const dowelLen = 22;
       const dowelPhase = smooth(clamp(a / (phase.prepared * screwWindow)));
       for (let i = 0; i < 16; i++) {
         if (buryJointHardware) break;
         const boardIdx = i % 4;
-        const slot = Math.floor(i / 4); // 0–1 left front/back, 2–3 right front/back
+        const slot = Math.floor(i / 4);
         const side = slot < 2 ? -1 : 1;
-        const yOff = (slot % 2 === 0 ? -1 : 1) * (boardCenters[boardIdx].d * 0.28);
+        const yOff =
+          (slot % 2 === 0 ? -1 : 1) * (boardCenters[boardIdx].d * 0.28);
         const parked = [
-          ox - 520 + (i % 8) * 36,
-          oy - 640 - Math.floor(i / 8) * 44,
-          10,
+          ox - 360 + (i % 8) * 34,
+          oy - 520 - Math.floor(i / 8) * 40,
+          12,
         ];
         const board = boardCenters[boardIdx];
         const edgeX = board.center[0] + side * (board.w / 2);
@@ -330,41 +419,49 @@
         }
       }
 
-      // Shelf pins: 16 total — 4 per shelf (front/back × left/right).
+      // Shelf pins: into upright side faces before shelves land; proud heads stay.
+      const pinPhase = smooth(
+        clamp(
+          (a - phase.frameClosed) /
+            Math.max(1e-6, phase.backFitted - phase.frameClosed),
+        ),
+      );
       for (let i = 0; i < 16; i++) {
         const shelf = Math.floor(i / 4);
-        const slot = i % 4; // 0 L-front, 1 L-back, 2 R-front, 3 R-back
+        const slot = i % 4;
         const side = slot < 2 ? -1 : 1;
         const yOff = (slot % 2 === 0 ? -1 : 1) * (depth * 0.25);
         const parked = [
-          ox + 480 + (i % 8) * 28,
-          oy - 300 - Math.floor(i / 8) * 42,
-          8,
+          ox + 200 + (i % 8) * 28,
+          oy - 520 - Math.floor(i / 8) * 40,
+          10,
         ];
-        const panel = side < 0 ? leftSide : rightSide;
-        const innerFaceX = panel[0] - side * (thickness / 2);
-        const shaftIn = thickness * 0.55;
-        const headProud = 7;
+        // Seat into the upright panel pose so pins never phase through flat wood.
+        const panel = side < 0 ? leftUpright : rightUpright;
+        const livePanel = side < 0 ? leftSide : rightSide;
+        const usePanel = sideStand > 0.95 ? livePanel : panel;
+        const innerFaceX = usePanel[0] - side * (thickness / 2);
+        const shaftIn = thickness * 0.5;
+        const headProud = 8;
         const pinLen = shaftIn + headProud;
         const tipX = innerFaceX + side * shaftIn;
         const seated = [
           tipX - side * (pinLen / 2),
-          panel[1] + yOff,
+          usePanel[1] + yOff,
           shelfHeights[shelf],
         ];
-        const local = clamp((shelfT - shelf * 0.12) / 0.35);
-        const fit = smooth(local);
+        const local = clamp((pinPhase - shelf * 0.08) / 0.35);
+        const fit = sideStand > 0.95 ? smooth(local) : 0;
         this.partKind = 'pin';
         this.partIndex = 52 + i;
         const center = mix(parked, seated, fit);
         if (fit > 0.92) {
-          // Seated: draw only the proud head inside the case, not the buried shaft.
           const headCenter = [
             innerFaceX - side * (headProud / 2),
             seated[1],
             seated[2],
           ];
-          this.cylinder(axialX(headCenter, side, 0), 2.8, headProud);
+          this.cylinder(axialX(headCenter, side, 0), 2.9, headProud);
         } else {
           this.cylinder(axialX(center, side, 0), 2.6, pinLen);
           if (this.labels[52 + i] && fit < 0.85) {
@@ -373,34 +470,114 @@
         }
       }
 
-      // Back fasteners (nails/screws): 18 on the tray, then into the back edges.
-      for (let i = 0; i < 18; i++) {
-        const parked = [
-          ox - 40 + (i % 9) * 30,
-          oy - 720 - Math.floor(i / 9) * 36,
-          6,
-        ];
-        // Seat along top / fixed / bottom rear edges once the back slides in.
+      // Back fasteners + hammer: turn case, then nail each fastener (teleport).
+      let activeNail = -1;
+      let nailPass = 0;
+      if (a >= phase.frameClosed && a < phase.backFitted) {
+        const tBack =
+          (a - phase.frameClosed) /
+          Math.max(1e-6, phase.backFitted - phase.frameClosed);
+        if (tBack > 0.3) {
+          const nailT = (tBack - 0.3) / 0.7;
+          activeNail = Math.min(17, Math.floor(nailT * 18));
+          nailPass = clamp(nailT * 18 - activeNail);
+        }
+      }
+      const nailSeat = (i) => {
         const row = Math.floor(i / 6);
         const col = i % 6;
         const z =
-          row === 0
-            ? boardZ.top
-            : row === 1
-              ? boardZ.fixed
-              : boardZ.bottom;
-        const seated = [
-          ox - width * 0.35 + col * ((width * 0.7) / 5),
-          oy + depth / 2 - 4,
+          row === 0 ? boardZ.top : row === 1 ? boardZ.fixed : boardZ.bottom;
+        return [
+          ox - width * 0.32 + col * ((width * 0.64) / 5),
+          oy - depth / 2 - 2,
           z,
         ];
-        const fit = smooth(clamp((backT - i * 0.02) / 0.55));
+      };
+      for (let i = 0; i < 18; i++) {
+        const parked = [
+          ox - 120 + (i % 9) * 28,
+          oy - 560 - Math.floor(i / 9) * 34,
+          8,
+        ];
+        let fit = 0;
+        let drive = 0;
+        if (a >= phase.backFitted) {
+          fit = drive = 1;
+        } else if (i < activeNail) {
+          fit = drive = 1;
+        } else if (i === activeNail) {
+          fit = smooth(clamp(nailPass / 0.35));
+          drive = smooth(clamp((nailPass - 0.35) / 0.5));
+        }
+        const hover = [
+          nailSeat(i)[0],
+          nailSeat(i)[1] - 28,
+          nailSeat(i)[2],
+        ];
+        const atHole = mix(parked, hover, fit);
+        const sink = fit * 0.35 + drive * 0.65;
+        const center = mix(atHole, nailSeat(i), sink);
         this.partKind = 'fastener';
         this.partIndex = 68 + i;
-        const center = mix(parked, seated, fit);
-        this.cylinder(transform(center, 0, Math.PI / 2), 1.6, 14);
+        // Nail along −Y into the back face.
+        this.cylinder(transform(center, Math.PI / 2, Math.PI / 2), 1.5, 12);
         if (this.labels[68 + i] && fit < 0.85) {
           this.partCaption(this.labels[68 + i], center);
+        }
+      }
+
+      // Hammer appears for back nails only (demo tool — not packing-list).
+      {
+        this.partKind = 'hammer';
+        this.partIndex = 86;
+        let opacity = 0;
+        let toolTransform = null;
+        if (activeNail >= 0) {
+          const seat = nailSeat(activeNail);
+          const strike = [seat[0], seat[1] - 8, seat[2]];
+          const standOff = [seat[0], seat[1] - 70, seat[2] + 20];
+          const from =
+            activeNail === 0
+              ? standOff
+              : [
+                  nailSeat(activeNail - 1)[0],
+                  nailSeat(activeNail - 1)[1] - 70,
+                  nailSeat(activeNail - 1)[2] + 20,
+                ];
+          const travel = smooth(clamp(nailPass / 0.3));
+          const engage = smooth(clamp((nailPass - 0.3) / 0.2));
+          const withdraw = smooth(clamp((nailPass - 0.85) / 0.15));
+          let toolCenter = mix(from, mix(standOff, strike, engage), travel);
+          const toward =
+            activeNail < 17
+              ? [
+                  nailSeat(activeNail + 1)[0],
+                  nailSeat(activeNail + 1)[1] - 70,
+                  nailSeat(activeNail + 1)[2] + 20,
+                ]
+              : standOff;
+          toolCenter = mix(toolCenter, toward, withdraw);
+          // Swing: tip toward the back (−Y).
+          toolTransform = transform(
+            toolCenter,
+            Math.PI / 2,
+            -Math.PI / 2 + engage * 0.35,
+          );
+          opacity = activeNail === 0 ? Math.max(engage, 1 - withdraw * 0.2) : 1;
+        } else if (a <= 0.001) {
+          // Rest above the fastener tray at inventory, same isometric language.
+          toolTransform = transform(
+            [ox + 40, oy - 500, 100],
+            -Math.PI / 5,
+            Math.PI / 2,
+          );
+          opacity = 1;
+        }
+        if (opacity > 0.02 && toolTransform) {
+          const start = this.faces.length;
+          this.hammer(toolTransform);
+          for (const face of this.faces.slice(start)) face.opacity = opacity;
         }
       }
 
