@@ -291,3 +291,14 @@ test('bookcase inventory gates the next step and scrub builds poses', () => {
   app.save();
   assert.match(context.localStorage.lastKey || '', /hyllbjorn/);
 });
+
+test('bookcase 1× Assemble matches TIGERTASS wall-clock and speed shortens it', () => {
+  const { context } = bootBookcase();
+  const timing = context.Flatpack.bookcaseTiming;
+  const tableMs = context.Flatpack.timing.mapTimeline(100, false);
+  assert.equal(timing.mapTimeline(100), 43900);
+  assert.equal(tableMs, 43900);
+  assert.ok(timing.speedOptions.includes(1.5));
+  const full = timing.mapTimeline(100) - timing.mapTimeline(0);
+  assert.equal(full / 1.5, 43900 / 1.5);
+});

@@ -136,6 +136,7 @@
     preview: 0,
     frame: null,
     automated: false,
+    playbackSpeed: 1,
     parts: [],
     scene: null,
     fresh() {
@@ -324,18 +325,21 @@
       this.automated = true;
       $('book-play').textContent = 'Pause';
       const start = performance.now();
-      const from = this.preview;
+      const fromProgress = this.preview >= 99.9 ? 0 : this.preview;
+      if (fromProgress === 0 && this.preview >= 99.9) this.setPreview(0);
+      const fromTime = timing.mapTimeline(fromProgress);
+      const toTime = timing.mapTimeline(100);
+      const speed = this.playbackSpeed > 0 ? this.playbackSpeed : 1;
       const duration = Math.max(
         timing.minimumPlaybackDuration,
-        timing.mapTimeline(100) -
-          timing.mapTimeline(from) +
-          timing.minimumPlaybackDuration,
+        Math.abs(toTime - fromTime) / speed,
       );
       const tick = (now) => {
         if (!this.automated) return;
         const t = timing.clamp((now - start) / duration);
-        const target = from + (100 - from) * t;
-        this.setPreview(target);
+        this.setPreview(
+          timing.mapTimeline(fromTime + (toTime - fromTime) * t, true),
+        );
         if (t >= 1) {
           this.state.completed = this.state.completed.map(() => true);
           this.state.step = steps.length - 1;
@@ -388,6 +392,19 @@
         this.go(Math.max(0, this.state.step - 1)),
       );
       $('book-play').addEventListener('click', () => this.play());
+      const speedSelect = $('book-playback-speed');
+      if (speedSelect) {
+        speedSelect.value = String(this.playbackSpeed);
+        speedSelect.addEventListener('change', () => {
+          const next = Number(speedSelect.value);
+          this.playbackSpeed = timing.speedOptions.includes(next) ? next : 1;
+          this.announce(`Playback speed ${this.playbackSpeed}×.`);
+          if (this.automated) {
+            this.stop();
+            this.play();
+          }
+        });
+      }
       $('book-assembly-range').addEventListener('input', (event) => {
         this.stop();
         this.setPreview(Number(event.target.value));

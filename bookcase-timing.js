@@ -1,4 +1,5 @@
 // HYLLBJÖRN progress landmarks (0–100) and playback timing.
+// Wall-clock spans match TIGERTASS (~43.9s at 1×) so fastener work is not rushed.
 (() => {
   const phase = Object.freeze({
     inventory: 0,
@@ -31,16 +32,16 @@
     const t = clamp(value);
     return t * t * (3 - 2 * t);
   };
-  // Wall-clock timeline (~18s full Assemble), not the old 42s crawl.
+  // Same overall duration as TIGERTASS Assemble at 1× (~43.9s).
   const timeline = [
     [0, 0],
-    [phase.prepared, 2800],
-    [phase.firstSide, 5200],
-    [phase.topFitted, 7800],
-    [phase.frameClosed, 10500],
-    [phase.backFitted, 13000],
-    [phase.shelvesFitted, 16500],
-    [phase.complete, 18000],
+    [phase.prepared, 16000],
+    [phase.firstSide, 22000],
+    [phase.topFitted, 28000],
+    [phase.frameClosed, 34000],
+    [phase.backFitted, 38000],
+    [phase.shelvesFitted, 42000],
+    [phase.complete, 43900],
   ];
   function mapTimeline(value, inverse = false) {
     const x = inverse ? 1 : 0,
@@ -63,5 +64,6 @@
     smooth,
     mapTimeline,
     minimumPlaybackDuration: 300,
+    speedOptions: Object.freeze([0.75, 1, 1.25, 1.5, 2]),
   });
 })();
