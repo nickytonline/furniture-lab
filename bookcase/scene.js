@@ -140,9 +140,12 @@
       // Once the case is closed, force structural paint order so the back
       // stays behind shelves/sides regardless of height in the depth metric.
       const phase = window.Flatpack.bookcaseTiming.unitPhase;
+      // Buried joint hardware under sides so shafts are not drawn on outer faces.
+      // Cams sit in board faces (after boards). Pins/proud heads use geometry.
       const caseLayer = (kind) => {
         if (kind === 'back') return 0;
-        if (kind === 'side') return 1;
+        if (kind === 'camscrew' || kind === 'dowel') return 1;
+        if (kind === 'side') return 2;
         if (
           kind === 'plinth' ||
           kind === 'bottom' ||
@@ -150,16 +153,10 @@
           kind === 'top' ||
           kind === 'shelf'
         )
-          return 2;
-        if (
-          kind === 'dowel' ||
-          kind === 'pin' ||
-          kind === 'camscrew' ||
-          kind === 'cam'
-        )
           return 3;
-        if (kind === 'screwdriver') return 4;
-        return 2;
+        if (kind === 'pin' || kind === 'cam') return 4;
+        if (kind === 'screwdriver') return 5;
+        return 3;
       };
       const useLayers = this.amount >= phase.frameClosed;
       this.faces.sort((a, b) => {

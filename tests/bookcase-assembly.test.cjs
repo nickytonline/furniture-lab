@@ -414,15 +414,12 @@ test('cam screws seat into the side panel before the driver turns them', () => {
     Math.abs(meanX - panelX) < model.thickness * 2,
     'active screw stays at the side panel while seating',
   );
-  // Driver has not engaged yet — still parked on the tray (far left).
-  const grips = app.scene.faces.filter(
-    (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
-  );
-  const gripXs = grips.flatMap((f) => f.points.map((p) => p[0]));
-  const meanToolX = gripXs.reduce((s, v) => s + v, 0) / gripXs.length;
-  assert.ok(
-    meanToolX < -400,
-    'screwdriver stays on the tray until the screw is in the wood',
+  // First screw: driver stays hidden until the tip is in the wood (TIGERTASS).
+  const toolFaces = app.scene.faces.filter((f) => f.kind === 'screwdriver');
+  assert.equal(
+    toolFaces.length,
+    0,
+    'screwdriver is hidden until the first screw is seated',
   );
 });
 
@@ -510,6 +507,51 @@ test('cams recess into board faces rather than floating above them', () => {
     'cam does not float above the board face',
   );
   assert.ok(Math.min(...zs) < boardTop, 'cam body sits down in the hole');
+});
+
+test('screwdriver reappears at the next screw instead of returning to the tray', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  // Second screw, early in the pass — tool should already be at the work site.
+  app.scene.amount = screwAmount(phase.prepared, 1, 0.15);
+  app.scene.build();
+  const grips = app.scene.faces.filter(
+    (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
+  );
+  assert.ok(grips.length >= 4, 'tool stays visible between screws');
+  const meanY =
+    grips.flatMap((f) => f.points.map((p) => p[1])).reduce((s, v) => s + v, 0) /
+    grips.flatMap((f) => f.points).length;
+  // Tray sits near y ≈ -560; work sites are up on the side panels.
+  assert.ok(
+    meanY > -200,
+    'tool is at the next screw, not back on the tray',
+  );
+});
+
+test('assembled joint hardware is not painted over the outer side faces', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.width = 720;
+  app.scene.height = 450;
+  app.scene.amount = 1;
+  app.scene.build();
+  app.scene.draw();
+  const kinds = app.scene.faces.map((f) => f.kind);
+  assert.ok(!kinds.includes('camscrew'), 'driven cam screws stay inside joints');
+  assert.ok(!kinds.includes('dowel'), 'dowels stay inside joints when closed');
+  const lastSide = Math.max(
+    kinds.lastIndexOf('side'),
+    ...kinds.map((k, i) => (k === 'side' ? i : -1)),
+  );
+  const firstPin = kinds.indexOf('pin');
+  const firstCam = kinds.indexOf('cam');
+  assert.ok(lastSide >= 0);
+  if (firstPin >= 0) assert.ok(lastSide < firstPin, 'pins paint after sides');
+  if (firstCam >= 0) assert.ok(lastSide < firstCam, 'cams paint after sides');
 });
 
 test('boards seat while sides stay wide so volumes do not phase', () => {

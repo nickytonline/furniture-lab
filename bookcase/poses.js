@@ -237,6 +237,9 @@
       }
 
       // Cam screws: tray → hole → insert into face → then turn (BILLY step 2 / TIGERTASS).
+      // Once the frame is closed they live inside the joints — stop drawing them
+      // so shafts are not painted over the outer side faces.
+      const buryJointHardware = a >= phase.frameClosed;
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
@@ -254,6 +257,7 @@
           insert = smooth(clamp((screwPass - 0.3) / 0.15));
           drive = smooth(clamp((screwPass - 0.48) / 0.4));
         }
+        if (buryJointHardware) continue;
         const atHole = mix(parked, hover, approach);
         const sink = insert * 0.35 + drive * 0.65;
         const center = mix(atHole, home, sink);
@@ -300,6 +304,7 @@
       const dowelLen = 22;
       const dowelPhase = smooth(clamp(a / (phase.prepared * screwWindow)));
       for (let i = 0; i < 8; i++) {
+        if (buryJointHardware) break;
         const parked = [ox - 480 + (i % 4) * 48, oy - 620, 10];
         const board = boardCenters[i % 4];
         const side = i < 4 ? -1 : 1;
@@ -315,7 +320,7 @@
         );
       }
 
-      // Shelf pins: into side-panel face holes, head proud inside to hold shelves.
+      // Shelf pins: into side-panel face holes, only the proud head stays visible.
       for (let i = 0; i < 8; i++) {
         const shelf = Math.floor(i / 2);
         const side = i % 2 === 0 ? -1 : 1;
@@ -332,16 +337,36 @@
           shelfHeights[shelf],
         ];
         const local = clamp((shelfT - shelf * 0.12) / 0.35);
+        const fit = smooth(local);
         this.partKind = 'pin';
         this.partIndex = 44 + i;
-        this.cylinder(
-          axialX(mix(parked, seated, smooth(local)), side, 0),
-          2.6,
-          pinLen,
-        );
+        const center = mix(parked, seated, fit);
+        if (fit > 0.92) {
+          // Seated: draw only the proud head inside the case, not the buried shaft.
+          const headCenter = [
+            innerFaceX - side * (headProud / 2),
+            seated[1],
+            seated[2],
+          ];
+          this.cylinder(axialX(headCenter, side, 0), 2.8, headProud);
+        } else {
+          this.cylinder(axialX(center, side, 0), 2.6, pinLen);
+        }
       }
 
-      // Screwdriver: rest on tray, then approach → seat → drive → withdraw.
+      const screwHead = (i) => {
+        const g = screwGeom(i);
+        const home = screwHome(i);
+        return [home[0] - g.side * (g.half + 2), home[1], home[2]];
+      };
+      const screwStandOff = (i) => {
+        const g = screwGeom(i);
+        const head = screwHead(i);
+        return [head[0] - g.side * 55, head[1], head[2]];
+      };
+
+      // Screwdriver: tray only at rest; after first use appear at the next fastener
+      // (TIGERTASS — never return to the tray between screws).
       {
         this.partKind = 'screwdriver';
         this.partIndex = 35;
@@ -354,62 +379,86 @@
           const insert = smooth(clamp((screwPass - 0.3) / 0.15));
           const drive = smooth(clamp((screwPass - 0.48) / 0.4));
           const withdraw = smooth(clamp((screwPass - 0.9) / 0.1));
-          // Screwdriver only after the tip is in the face hole (TIGERTASS / BILLY).
-          if (insert < 1) {
-            toolTransform = toolRestPose();
-            opacity = 1 - insert * 0.15;
+          const head = screwHead(activeScrew);
+          const standOff = screwStandOff(activeScrew);
+          const from =
+            activeScrew === 0
+              ? standOff
+              : screwStandOff(activeScrew - 1);
+          // First screw: hidden until tip is in the wood. Later screws: stay
+          // visible and reappear at the next stand-off (no tray return).
+          if (activeScrew === 0 && insert < 1) {
+            opacity = 0;
+            toolTransform = axialX(standOff, g.side, 0);
           } else {
-            const home = screwHome(activeScrew);
-            // Drive from inside the case onto the proud head.
-            const head = [
-              home[0] - g.side * (g.half + 2),
-              home[1],
-              home[2],
-            ];
-            const standOff = [head[0] - g.side * 70, head[1], head[2]];
-            const engage = smooth(clamp((screwPass - 0.45) / 0.08));
-            toolCenter = mix(standOff, head, engage);
-            toolCenter = mix(toolCenter, standOff, withdraw);
-            toolTransform = axialX(toolCenter, g.side, drive * Math.PI * 4);
-            opacity = Math.max(engage, 1 - withdraw);
+            const travel = smooth(clamp(screwPass / 0.28));
+            const engage = smooth(clamp((screwPass - 0.28) / 0.14));
+            toolCenter = mix(from, mix(standOff, head, engage), travel);
+            const toward =
+              activeScrew < 11
+                ? screwStandOff(activeScrew + 1)
+                : standOff;
+            toolCenter = mix(toolCenter, toward, withdraw);
+            toolTransform = axialX(
+              toolCenter,
+              g.side,
+              drive * Math.PI * 4,
+            );
+            opacity =
+              activeScrew === 0
+                ? Math.max(engage, 1 - withdraw * 0.2)
+                : 1;
           }
         } else if (activeCam >= 0) {
           const seat = camSeat(activeCam);
           const fit = smooth(clamp(camPass / 0.28));
           const drive = smooth(clamp((camPass - 0.35) / 0.5));
           const withdraw = smooth(clamp((camPass - 0.88) / 0.12));
-          // Wait until the cam is seated before engaging the driver.
-          if (fit < 1) {
-            toolTransform = toolRestPose();
+          const above = [seat[0], seat[1], seat[2] + 55];
+          const tip = [seat[0], seat[1], seat[2] + 16];
+          const from =
+            activeCam === 0
+              ? above
+              : [
+                  camSeat(activeCam - 1)[0],
+                  camSeat(activeCam - 1)[1],
+                  camSeat(activeCam - 1)[2] + 55,
+                ];
+          if (fit < 1 && activeCam === 0) {
+            // First cam: wait until seated, then appear at the work site.
+            opacity = 0;
+            toolTransform = transform(above, 0, 0);
+          } else if (fit < 1) {
+            toolCenter = from;
+            toolTransform = transform(toolCenter, 0, 0);
             opacity = 1;
           } else {
-            const above = [seat[0], seat[1], seat[2] + 70];
-            const tip = [seat[0], seat[1], seat[2] + 18];
             const engage = smooth(clamp((camPass - 0.3) / 0.1));
-            const from =
-              activeCam === 0
-                ? mix(toolRest, above, engage)
-                : mix(
-                    camSeat(activeCam - 1).map((v, j) =>
-                      j === 2 ? v + 70 : v,
-                    ),
-                    above,
-                    engage,
-                  );
-            toolCenter = mix(from, tip, engage);
-            toolCenter = mix(toolCenter, above, withdraw);
+            toolCenter = mix(from, mix(above, tip, engage), 1);
+            const toward =
+              activeCam < 11
+                ? [
+                    camSeat(activeCam + 1)[0],
+                    camSeat(activeCam + 1)[1],
+                    camSeat(activeCam + 1)[2] + 55,
+                  ]
+                : above;
+            toolCenter = mix(toolCenter, toward, withdraw);
             toolTransform = transform(toolCenter, drive * (Math.PI / 2), 0);
             opacity = 1;
           }
+        } else if (a <= 0 || a < phase.prepared * screwWindow) {
+          // Inventory / dowel prep only — horizontal on the tray.
+          toolTransform = toolRestPose();
+          opacity = 1;
         } else if (a >= phase.shelvesFitted) {
           opacity = 1 - clamp((a - phase.shelvesFitted) / 0.05);
-          toolCenter = mix(
-            toolRest,
-            [toolRest[0], toolRest[1], -40],
-            1 - opacity,
+          toolTransform = toolRestPose(
+            mix(toolRest, [toolRest[0], toolRest[1], -40], 1 - opacity),
           );
-          toolTransform = toolRestPose(toolCenter);
         } else {
+          // Between fastener groups: stay hidden (TIGERTASS hides between phases).
+          opacity = 0;
           toolTransform = toolRestPose();
         }
 
