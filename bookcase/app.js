@@ -97,7 +97,9 @@
   function ensureHardwareInputs(form) {
     const mount = $('book-hardware-mount');
     if (!mount || mount.dataset.ready === 'true') return;
-    // Drawable labels so tray hardware matches packing-list checkboxes.
+    // Drawable labels must live under the canvas (same as camscrews in HTML)
+    // so native hit-testing and paint work; form-only nodes show as ghosts.
+    const canvas = $('book-assembly');
     const make = (id, name, labelText, short) => {
       if ($(id)) return;
       const label = document.createElement('label');
@@ -115,8 +117,7 @@
       span.setAttribute('aria-hidden', 'true');
       span.textContent = short;
       label.append(input, span);
-      // Keep inputs in the parts form for validation; labels paint on canvas.
-      (form || mount).append(label);
+      (canvas || form || mount).append(label);
     };
     for (let i = 1; i <= 16; i++)
       make(`book-part-dowel-${i}`, 'dowels', `Dowel W, ${i} of 16`, 'W');

@@ -276,6 +276,8 @@ function bootBookcase() {
   elements['book-hardware-mount'].append = registerHardware;
   elements['book-hardware-mount'].dataset = {};
   elements['book-parts-form'].append = registerHardware;
+  // Drawable hardware labels must mount under the canvas (production path).
+  elements['book-assembly'].append = registerHardware;
 
   vm.createContext(context);
   // Minimal Flatpack timing + math from real sources, then bookcase stack.
@@ -332,6 +334,30 @@ test('bookcase inventory gates the next step and scrub builds poses', () => {
   assert.ok(app.scene.faces.length > 10);
   app.save();
   assert.match(context.localStorage.lastKey || '', /hyllbjorn/);
+});
+
+test('packing-list hardware labels mount under the bookcase canvas', () => {
+  const { context, elements, created } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  assert.ok(
+    created.some(
+      (el) => el.id === 'label-book-part-dowel-1' || el.tagName === 'LABEL',
+    ),
+    'drawable dowel labels are created',
+  );
+  assert.ok(
+    elements['book-part-dowel-1'],
+    'dowel checkbox is registered for inventory',
+  );
+  assert.ok(
+    elements['book-part-pin-1'] && elements['book-part-fastener-1'],
+    'pin and fastener checkboxes are registered',
+  );
+  // Labels resolve through canvasPartIds → scene.labels for hit targets.
+  assert.ok(app.scene.labels[36], 'dowel label slotted for canvas picking');
+  assert.ok(app.scene.labels[52], 'pin label slotted for canvas picking');
+  assert.ok(app.scene.labels[68], 'fastener label slotted for canvas picking');
 });
 
 test('exploded tray shows every packing-list fastener count', () => {
