@@ -17,16 +17,16 @@
     {
       title: 'Prepare the boards.',
       description:
-        'Push dowels into the ends of the top, bottom, fixed shelf, and plinth. Screw cam screws into both side panels.',
-      tip: 'Keep the baseboard notches at the same end of both sides.',
+        'Push dowels into the board ends by hand. Use the screwdriver to drive each cam screw into the side panels.',
+      tip: 'Seat the screwdriver tip fully before turning. Keep the baseboard notches aligned.',
       needs: '16 dowels · 12 cam screws · 4 boards · 2 sides · screwdriver',
       view: phase.prepared,
     },
     {
       title: 'Build the frame.',
       description:
-        'Seat the plinth, bottom, and fixed shelf on the first side and lock the cams. Fit the top, then the second side, and tighten the remaining cams.',
-      tip: 'Cam openings face the cam screws before you turn them.',
+        'Seat the plinth, bottom, and fixed shelf on the first side. Insert cam locks and tighten each with the screwdriver, then fit the top and second side.',
+      tip: 'Face each cam opening toward its screw, then quarter-turn clockwise with the driver.',
       needs: 'Prepared boards · 12 cam locks · screwdriver',
       view: phase.frameClosed,
     },

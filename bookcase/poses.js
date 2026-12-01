@@ -19,7 +19,6 @@
       this.faces = [];
       this.shadows = [];
       const a = this.amount;
-      // Keep prep and frame sequential so mid-scrub is not a collapsed pile.
       const prep = smooth(a / phase.prepared);
       const frame = smooth(
         clamp((a - phase.prepared) / (phase.frameClosed - phase.prepared)),
@@ -35,13 +34,14 @@
 
       const ox = origin[0],
         oy = origin[1];
-      // Wide explode while inventory/prep; only close during frame stage.
       const explode = 1 - frame;
+      const sideGap = 280 * explode;
+      const toolRest = [ox - 420, oy - 420, 16];
 
-      const placeBoard = (kind, index, center, w, d, h, labelIndex, yaw = 0) => {
+      const placeBoard = (kind, index, center, w, d, h, labelIndex) => {
         this.partKind = kind;
         this.partIndex = index;
-        const t = transform(center, yaw, 0);
+        const t = transform(center, 0, 0);
         this.cube(t, w, d, h);
         if (labelIndex != null && this.labels[labelIndex]) {
           this.control(
@@ -56,35 +56,35 @@
         }
       };
 
-      const placeCylinder = (
-        kind,
-        index,
-        center,
-        radius,
-        length,
-        labelIndex,
-        yaw = 0,
-        pitch = 0,
-      ) => {
-        this.partKind = kind;
-        this.partIndex = index;
-        const t = transform(center, yaw, pitch);
-        this.cylinder(t, radius, length);
-        if (labelIndex != null && this.labels[labelIndex]) {
-          this.control(
-            this.labels[labelIndex],
-            t,
-            [-18, -9, length / 2 + 2],
-            [1, 0, 0],
-            [0, 1, 0],
-            36,
-            18,
-          );
-        }
+      const screwSeat = (i) => {
+        const side = i < 6 ? -1 : 1;
+        const local = i % 6;
+        const zRow = Math.floor(local / 2);
+        const n = local % 2;
+        const z = [boardZ.bottom, boardZ.fixed, boardZ.top][zRow];
+        return [
+          ox +
+            side * (sideOffset - thickness / 2 - 2) +
+            side * sideGap * explode * 0.15,
+          oy + (n === 0 ? -1 : 1) * (depth * 0.28),
+          z,
+        ];
+      };
+
+      const camSeat = (i) => {
+        const side = i < 6 ? -1 : 1;
+        const local = i % 6;
+        const zRow = Math.floor(local / 2);
+        const n = local % 2;
+        const z = [boardZ.bottom, boardZ.fixed, boardZ.top][zRow];
+        return [
+          ox + side * (sideOffset - thickness - 12) * (1 - 0.55 * explode),
+          oy + (n === 0 ? -1 : 1) * (depth * 0.28),
+          z - 2,
+        ];
       };
 
       // Side panels: clearly left / right of the assembly footprint.
-      const sideGap = 280 * explode;
       placeBoard(
         'side',
         0,
@@ -114,21 +114,17 @@
       boards.forEach(([kind, index, z, w, d, label], i) => {
         const parked = [ox - 270 + i * 170, oy + 380, 18];
         const seated = [ox, oy, z];
-        // Prep only nudges; seating happens in the frame stage.
-        const t = clamp(frame);
-        const center = mix(parked, seated, t);
-        placeBoard(kind, index, center, w, d, thickness, label);
+        placeBoard(kind, index, mix(parked, seated, frame), w, d, thickness, label);
       });
 
-      // Back panel: parked to the rear-left, then slides into the groove.
+      // Back panel.
       {
         const parked = [ox - 420, oy - 220, height * 0.45];
         const seated = [ox, oy - depth / 2 + 4, height / 2];
-        const center = mix(parked, seated, backT);
         placeBoard(
           'back',
           6,
-          center,
+          mix(parked, seated, backT),
           width - thickness * 2 - 4,
           4,
           height - 24,
@@ -136,16 +132,15 @@
         );
       }
 
-      // Shelves: right-hand row until the shelf stage.
+      // Shelves.
       shelfHeights.forEach((z, i) => {
         const parked = [ox + 360, oy + 120 + i * 95, 22];
         const seated = [ox, oy, z];
         const local = clamp((shelfT - i * 0.12) / 0.4);
-        const center = mix(parked, seated, smooth(local));
         placeBoard(
           'shelf',
           7 + i,
-          center,
+          mix(parked, seated, smooth(local)),
           width - thickness * 2 - 6,
           depth - 16,
           thickness,
@@ -153,68 +148,95 @@
         );
       });
 
-      // Hardware tray (always visible until late assembly): cam screws + cams.
-      const hardwareLift = 1 - clamp((a - phase.frameClosed) / 0.15);
-      for (let i = 0; i < 12; i++) {
-        const col = i % 6;
-        const row = Math.floor(i / 6);
-        const parked = [
-          ox - 200 + col * 48,
-          oy - 360 - row * 55,
-          14 + row * 2,
-        ];
-        const side = i < 6 ? -1 : 1;
-        const local = i % 6;
-        const zRow = Math.floor(local / 2);
-        const n = local % 2;
-        const z = [boardZ.bottom, boardZ.fixed, boardZ.top][zRow];
-        const seated = [
-          ox +
-            side * (sideOffset - thickness / 2 - 2) +
-            side * sideGap * explode * 0.15,
-          oy + (n === 0 ? -1 : 1) * (depth * 0.28),
-          z,
-        ];
-        const fit = smooth(clamp((prep - 0.15 - i * 0.04) / 0.55));
-        const center = mix(parked, seated, fit * (0.35 + 0.65 * (1 - explode)));
-        placeCylinder(
-          'camscrew',
-          11 + i,
-          center,
-          4.5,
-          30,
-          11 + i,
-          0,
-          Math.PI / 2,
-        );
+      // Which fastener the screwdriver is working right now (derived from progress).
+      let activeScrew = -1;
+      let screwPass = 0;
+      if (a > 0.02 && a < phase.prepared) {
+        const t = a / phase.prepared;
+        activeScrew = Math.min(11, Math.floor(t * 12));
+        screwPass = clamp(t * 12 - activeScrew);
+      }
+      let activeCam = -1;
+      let camPass = 0;
+      if (a >= phase.prepared && a < phase.frameClosed) {
+        const t = (a - phase.prepared) / (phase.frameClosed - phase.prepared);
+        activeCam = Math.min(11, Math.floor(t * 12));
+        camPass = clamp(t * 12 - activeCam);
       }
 
+      // Cam screws: tray → side panel, with driver seat/drive when active.
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
-        const parked = [
-          ox + 40 + col * 48,
-          oy - 360 - row * 55,
-          12 + row * 2,
-        ];
-        const side = i < 6 ? -1 : 1;
-        const local = i % 6;
-        const zRow = Math.floor(local / 2);
-        const n = local % 2;
-        const z = [boardZ.bottom, boardZ.fixed, boardZ.top][zRow];
-        const seated = [
-          ox + side * (sideOffset - thickness - 12) * (1 - 0.55 * explode),
-          oy + (n === 0 ? -1 : 1) * (depth * 0.28),
-          z - 2,
-        ];
-        const fit = smooth(
-          clamp((frame - 0.2 - (i % 6) * 0.06) / 0.55),
-        );
+        const parked = [ox - 200 + col * 48, oy - 360 - row * 55, 14 + row * 2];
+        const seated = screwSeat(i);
+        let fit;
+        if (i < activeScrew || (i === activeScrew && screwPass > 0.35))
+          fit = 1;
+        else if (i === activeScrew)
+          fit = smooth(clamp((screwPass - 0.12) / 0.28));
+        else fit = 0;
+        // After prep, keep screws seated even as the frame closes.
+        if (a >= phase.prepared) fit = 1;
         const center = mix(parked, seated, fit);
-        placeCylinder('cam', 23 + i, center, 8, 10, 23 + i, 0, 0);
+        const drive = i === activeScrew ? smooth(clamp((screwPass - 0.4) / 0.45)) : a >= phase.prepared ? 1 : 0;
+        const angle = drive * Math.PI * 4;
+        this.partKind = 'camscrew';
+        this.partIndex = 11 + i;
+        const t = transform(center, angle, Math.PI / 2);
+        this.cylinder(t, 4.5, 30, 0, true);
+        if (this.labels[11 + i]) {
+          this.control(
+            this.labels[11 + i],
+            transform(center, 0, 0),
+            [-16, -8, 16],
+            [1, 0, 0],
+            [0, 1, 0],
+            32,
+            16,
+          );
+        }
       }
 
-      // Representative dowels on the hardware tray (inventory has 16).
+      // Cam locks: tray → boards, then quarter-turn while the driver is on them.
+      for (let i = 0; i < 12; i++) {
+        const col = i % 6;
+        const row = Math.floor(i / 6);
+        const parked = [ox + 40 + col * 48, oy - 360 - row * 55, 12 + row * 2];
+        const seated = camSeat(i);
+        let fit = 0;
+        if (a >= phase.prepared) {
+          if (i < activeCam || (i === activeCam && camPass > 0.25)) fit = 1;
+          else if (i === activeCam) fit = smooth(clamp(camPass / 0.25));
+          else if (a >= phase.frameClosed) fit = 1;
+          else fit = smooth(clamp((frame - 0.05 - (i % 6) * 0.04) / 0.4));
+        }
+        const center = mix(parked, seated, fit);
+        const turn =
+          i < activeCam || a >= phase.frameClosed
+            ? 1
+            : i === activeCam
+              ? smooth(clamp((camPass - 0.35) / 0.5))
+              : 0;
+        const angle = turn * (Math.PI / 2);
+        this.partKind = 'cam';
+        this.partIndex = 23 + i;
+        const t = transform(center, angle, 0);
+        this.cylinder(t, 8, 10, Math.PI / 2);
+        if (this.labels[23 + i]) {
+          this.control(
+            this.labels[23 + i],
+            t,
+            [-14, -7, 6],
+            [1, 0, 0],
+            [0, 1, 0],
+            28,
+            14,
+          );
+        }
+      }
+
+      // Dowels: tray into board ends during prep (hand-pushed, no driver).
       for (let i = 0; i < 8; i++) {
         const parked = [ox - 320 + (i % 4) * 36, oy - 480, 10];
         const board = boards[i % 4];
@@ -224,11 +246,16 @@
           board[2],
         ];
         const fit = smooth(clamp((prep - i * 0.05) / 0.5));
-        const center = mix(parked, seated, fit * 0.85);
-        placeCylinder('dowel', 36 + i, center, 3.5, 22, null, 0, Math.PI / 2);
+        this.partKind = 'dowel';
+        this.partIndex = 36 + i;
+        this.cylinder(
+          transform(mix(parked, seated, fit * 0.85), 0, Math.PI / 2),
+          3.5,
+          22,
+        );
       }
 
-      // Shelf pins appear with the shelf stage.
+      // Shelf pins with the shelf stage.
       for (let i = 0; i < 8; i++) {
         const shelf = Math.floor(i / 2);
         const side = i % 2 === 0 ? -1 : 1;
@@ -239,33 +266,79 @@
           shelfHeights[shelf],
         ];
         const local = clamp((shelfT - shelf * 0.12) / 0.35);
-        const center = mix(parked, seated, smooth(local));
-        placeCylinder('pin', 44 + i, center, 2.8, 14, null, 0, Math.PI / 2);
+        this.partKind = 'pin';
+        this.partIndex = 44 + i;
+        this.cylinder(
+          transform(mix(parked, seated, smooth(local)), 0, Math.PI / 2),
+          2.8,
+          14,
+        );
       }
 
-      // Screwdriver on the tray; fades after shelves seat.
+      // Screwdriver: rest on tray, then approach → seat → drive → withdraw.
       {
-        const parked = [ox - 420, oy - 420, 16];
-        const hidden = [ox - 420, oy - 420, -50];
-        const center = mix(
-          parked,
-          hidden,
-          clamp((a - phase.shelvesFitted) / 0.05) * hardwareLift,
-        );
         this.partKind = 'screwdriver';
         this.partIndex = 35;
-        const t = transform(center, 0.55, 0.15);
-        this.cylinder(t, 5, 100);
-        if (this.labels[35]) {
-          this.control(
-            this.labels[35],
-            t,
-            [-22, -10, 55],
-            [1, 0, 0],
-            [0, 1, 0],
-            44,
-            18,
-          );
+        let toolCenter = toolRest.slice();
+        let toolAngle = 0.55;
+        let toolPitch = 0.15;
+        let opacity = 1;
+
+        if (activeScrew >= 0) {
+          const seat = screwSeat(activeScrew);
+          const approach = smooth(clamp(screwPass / 0.2));
+          const engage = smooth(clamp((screwPass - 0.28) / 0.12));
+          const drive = smooth(clamp((screwPass - 0.4) / 0.45));
+          const withdraw = smooth(clamp((screwPass - 0.88) / 0.12));
+          const above = [seat[0], seat[1], seat[2] + 90];
+          const tip = [seat[0], seat[1], seat[2] + 28];
+          toolCenter = mix(toolRest, mix(above, tip, engage), approach);
+          toolCenter = mix(toolCenter, above, withdraw);
+          toolAngle = drive * Math.PI * 4;
+          toolPitch = Math.PI / 2;
+          opacity = Math.max(approach, 1 - withdraw * 0.2);
+        } else if (activeCam >= 0) {
+          const seat = camSeat(activeCam);
+          const approach = smooth(clamp(camPass / 0.2));
+          const engage = smooth(clamp((camPass - 0.25) / 0.12));
+          const drive = smooth(clamp((camPass - 0.35) / 0.5));
+          const withdraw = smooth(clamp((camPass - 0.88) / 0.12));
+          const above = [seat[0], seat[1], seat[2] + 70];
+          const tip = [seat[0], seat[1], seat[2] + 18];
+          const from =
+            activeCam === 0
+              ? mix(toolRest, above, approach)
+              : mix(camSeat(activeCam - 1).map((v, j) => (j === 2 ? v + 70 : v)), above, approach);
+          toolCenter = mix(from, tip, engage);
+          toolCenter = mix(toolCenter, above, withdraw);
+          toolAngle = drive * (Math.PI / 2);
+          toolPitch = 0;
+          opacity = 1;
+        } else if (a >= phase.frameClosed && a < phase.shelvesFitted) {
+          // Between cam work and shelves, park the tool back on the tray.
+          toolCenter = toolRest;
+          opacity = 1;
+        } else if (a >= phase.shelvesFitted) {
+          opacity = 1 - clamp((a - phase.shelvesFitted) / 0.05);
+          toolCenter = mix(toolRest, [toolRest[0], toolRest[1], -40], 1 - opacity);
+        }
+
+        if (opacity > 0.02) {
+          const toolTransform = transform(toolCenter, toolAngle, toolPitch);
+          const start = this.faces.length;
+          this.screwdriver(toolTransform);
+          if (this.labels[35]) {
+            this.control(
+              this.labels[35],
+              toolTransform,
+              [-22, -10, 55],
+              [1, 0, 0],
+              [0, 1, 0],
+              44,
+              18,
+            );
+          }
+          for (const face of this.faces.slice(start)) face.opacity = opacity;
         }
       }
     },
