@@ -320,14 +320,42 @@ test('axialX rolls around the shaft instead of yawing around vertical', () => {
   assert.ok(Math.abs(rolled[2] - 50) < 1e-9);
 });
 
+/** Prep amount for cam-screw index + pass (dowels occupy the first 28%). */
+function screwAmount(prepared, index, pass) {
+  const window = 0.28;
+  return prepared * (window + ((index + pass) / 12) * (1 - window));
+}
+
+test('screwdriver rests horizontally like TIGERTASS at the start', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.amount = 0;
+  app.scene.build();
+  const grips = app.scene.faces.filter(
+    (f) =>
+      f.kind === 'screwdriver' &&
+      f.stroke &&
+      f.weight === 1.5 &&
+      f.points?.length === 2,
+  );
+  assert.ok(grips.length >= 4);
+  const xs = grips.flatMap((f) => f.points.map((p) => p[0]));
+  const zs = grips.flatMap((f) => f.points.map((p) => p[2]));
+  const span = (vals) => Math.max(...vals) - Math.min(...vals);
+  assert.ok(
+    span(xs) > span(zs),
+    'resting screwdriver shaft lies horizontal, not upright',
+  );
+});
+
 test('screwdriver turns on its shaft while driving sideways cam screws', () => {
   const { context } = bootBookcase();
   const app = context.Flatpack.bookcaseApp;
   app.bind();
   const phase = context.Flatpack.bookcaseTiming.unitPhase;
   // Mid-drive after insert (drive starts at screwPass ≥ 0.48).
-  const amount = phase.prepared * (2.7 / 12);
-  app.scene.amount = amount;
+  app.scene.amount = screwAmount(phase.prepared, 2, 0.7);
   app.scene.build();
   const grips = app.scene.faces.filter(
     (f) =>
@@ -343,14 +371,14 @@ test('screwdriver turns on its shaft while driving sideways cam screws', () => {
   const span = (vals) => Math.max(...vals) - Math.min(...vals);
   assert.ok(span(xs) > span(zs), 'shaft lies along X into the side panel');
   assert.ok(span(xs) > span(ys), 'shaft is longer along X than across Y');
-  app.scene.amount = phase.prepared * (2.55 / 12);
+  app.scene.amount = screwAmount(phase.prepared, 2, 0.55);
   app.scene.build();
   const early = app.scene.faces
     .filter(
       (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
     )
     .flatMap((f) => f.points);
-  app.scene.amount = phase.prepared * (2.85 / 12);
+  app.scene.amount = screwAmount(phase.prepared, 2, 0.85);
   app.scene.build();
   const late = app.scene.faces
     .filter(
@@ -371,7 +399,7 @@ test('cam screws seat into the side panel before the driver turns them', () => {
   const phase = context.Flatpack.bookcaseTiming.unitPhase;
   const model = context.Flatpack.bookcaseModel;
   // Approach / insert only — drive has not started (screwPass 0.35).
-  app.scene.amount = phase.prepared * (0.35 / 12);
+  app.scene.amount = screwAmount(phase.prepared, 0, 0.35);
   app.scene.build();
   // Only the active screw (index 0 → partIndex 11), not the tray stack.
   const screws = app.scene.faces.filter(
@@ -381,22 +409,19 @@ test('cam screws seat into the side panel before the driver turns them', () => {
   const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
   const meanX = xs.reduce((s, v) => s + v, 0) / xs.length;
   // Left panel is exploded outward; the active screw tracks that panel.
-  const panelX = -model.sideOffset - 280;
+  const panelX = -model.sideOffset - 480;
   assert.ok(
     Math.abs(meanX - panelX) < model.thickness * 2,
     'active screw stays at the side panel while seating',
   );
-  // Driver has not engaged yet (still on the tray pose, not axial into the side).
+  // Driver has not engaged yet — still parked on the tray (far left).
   const grips = app.scene.faces.filter(
     (f) => f.kind === 'screwdriver' && f.stroke && f.weight === 1.5,
   );
   const gripXs = grips.flatMap((f) => f.points.map((p) => p[0]));
-  const gripSpanX =
-    Math.max(...gripXs) - Math.min(...gripXs);
-  const gripZs = grips.flatMap((f) => f.points.map((p) => p[2]));
-  const gripSpanZ = Math.max(...gripZs) - Math.min(...gripZs);
+  const meanToolX = gripXs.reduce((s, v) => s + v, 0) / gripXs.length;
   assert.ok(
-    gripSpanZ >= gripSpanX,
+    meanToolX < -400,
     'screwdriver stays on the tray until the screw is in the wood',
   );
 });
@@ -456,7 +481,7 @@ test('driven cam screws keep the head inside and tip short of the outer face', (
   const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
   const minX = Math.min(...xs);
   const maxX = Math.max(...xs);
-  const panelX = -model.sideOffset - 280;
+  const panelX = -model.sideOffset - 480;
   const outerFace = panelX - model.thickness / 2;
   const innerFace = panelX + model.thickness / 2;
   // Tip is the more-outer extent; must stay inside the outer face.
@@ -485,4 +510,34 @@ test('cams recess into board faces rather than floating above them', () => {
     'cam does not float above the board face',
   );
   assert.ok(Math.min(...zs) < boardTop, 'cam body sits down in the hole');
+});
+
+test('boards seat while sides stay wide so volumes do not phase', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  const model = context.Flatpack.bookcaseModel;
+  // Boards seated, sides not yet closing (frame ≈ 0.4 of frame window).
+  const frameSpan = phase.frameClosed - phase.prepared;
+  app.scene.amount = phase.prepared + frameSpan * 0.4;
+  app.scene.build();
+  const bottom = app.scene.faces.filter(
+    (f) => f.kind === 'bottom' && !f.stroke && !f.el,
+  );
+  const left = app.scene.faces.filter(
+    (f) => f.kind === 'side' && f.partIndex === 0 && !f.stroke && !f.el,
+  );
+  assert.ok(bottom.length && left.length);
+  const boardX =
+    bottom.flatMap((f) => f.points.map((p) => p[0])).reduce((s, v) => s + v, 0) /
+    bottom.flatMap((f) => f.points).length;
+  const sideX =
+    left.flatMap((f) => f.points.map((p) => p[0])).reduce((s, v) => s + v, 0) /
+    left.flatMap((f) => f.points).length;
+  assert.ok(Math.abs(boardX) < 20, 'boards have moved into the case footprint');
+  assert.ok(
+    sideX < -model.sideOffset - 100,
+    'sides are still wide while boards seat',
+  );
 });

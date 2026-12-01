@@ -5,6 +5,7 @@
   const $ = (id) => document.getElementById(id);
   const root = () => $('furniture-hyllbjorn');
 
+  // Guided steps follow IKEA BILLY AA-2289108 (core assembly, no wall anchors).
   const steps = [
     {
       title: 'Check the parts.',
@@ -15,26 +16,26 @@
       view: 0,
     },
     {
-      title: 'Prepare the boards.',
+      title: 'Prepare the boards and sides.',
       description:
-        'Push dowels into the board ends by hand. Use the screwdriver to drive each cam screw into the side panels.',
-      tip: 'Seat the screwdriver tip fully before turning. Keep the baseboard notches aligned.',
+        'Push dowels into the edges of the horizontal boards by hand. Then seat each cam screw in a side-panel face hole and drive it home with the screwdriver.',
+      tip: 'Seat the screwdriver tip in the screw before turning. Heads stay proud on the inner face.',
       needs: '16 dowels · 12 cam screws · 4 boards · 2 sides · screwdriver',
       view: phase.prepared,
     },
     {
       title: 'Build the frame.',
       description:
-        'Seat the plinth, bottom, and fixed shelf on the first side. Insert cam locks and tighten each with the screwdriver, then fit the top and second side.',
-      tip: 'Face each cam opening toward its screw, then quarter-turn clockwise with the driver.',
+        'Bring the prepared boards between the sides so the cam screws enter the board edges. Insert each cam lock into its face hole, then quarter-turn with the screwdriver.',
+      tip: 'Boards seat first; sides close onto them. Never turn a cam that is still in the air.',
       needs: 'Prepared boards · 12 cam locks · screwdriver',
       view: phase.frameClosed,
     },
     {
       title: 'Fit the back.',
       description:
-        'Slide the back panel into the rear grooves, then fasten it through the top, fixed shelf, and bottom.',
-      tip: 'Keep the frame square while the back slides in.',
+        'Slide the back panel into the rear grooves of the sides, then fasten it through the top, fixed shelf, and bottom.',
+      tip: 'Keep the frame square while the back slides in the grooves.',
       needs: '1 back panel · 18 back fasteners',
       view: phase.backFitted,
     },
