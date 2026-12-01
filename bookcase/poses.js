@@ -85,46 +85,57 @@
         );
       };
 
-      // Cam-screw length matches cylinder height below; tip is the leading end.
-      const screwLen = 30,
-        screwHalf = screwLen / 2;
-      const screwHole = (i) => {
+      // Side panels: clearly left / right of the assembly footprint.
+      const sideShiftY = -40 * explode;
+      const leftSide = add(origin, [-sideOffset - sideGap, sideShiftY, height / 2]);
+      const rightSide = add(origin, [sideOffset + sideGap, sideShiftY, height / 2]);
+      placeBoard('side', 0, leftSide, thickness, depth, height, 0);
+      placeBoard('side', 1, rightSide, thickness, depth, height, 1);
+
+      // BILLY cam screws: shaft into the side-panel face hole, head proud on the
+      // inner face — never through the outer face (AA-2289108 step 2).
+      const screwGeom = (i) => {
         const side = i < 6 ? -1 : 1;
         const local = i % 6;
         const zRow = Math.floor(local / 2);
         const n = local % 2;
         const z = [boardZ.bottom, boardZ.fixed, boardZ.top][zRow];
-        // Track the live side panel (including explode gap), not the closed frame.
-        const panelX = ox + side * (sideOffset + sideGap);
-        const innerFaceX = panelX - side * (thickness / 2);
-        const y = oy + (n === 0 ? -1 : 1) * (depth * 0.28);
-        return { side, innerFaceX, y, z };
+        const panel = side < 0 ? leftSide : rightSide;
+        const innerFaceX = panel[0] - side * (thickness / 2);
+        const y = panel[1] + (n === 0 ? -1 : 1) * (depth * 0.28);
+        const shaftIn = thickness * 0.7;
+        const headProud = 10;
+        const len = shaftIn + headProud;
+        return { side, innerFaceX, y, z, shaftIn, headProud, len, half: len / 2 };
       };
-      // Tip at the hole entrance (not yet in the wood).
+      // Tip at the inner-face hole (not yet in the wood).
       const screwHover = (i) => {
-        const { side, innerFaceX, y, z } = screwHole(i);
-        return [innerFaceX - side * screwHalf, y, z];
+        const g = screwGeom(i);
+        return [g.innerFaceX - g.side * g.half, g.y, g.z];
       };
-      // Tip sunk into the panel — fastener lives in the wood.
+      // Tip short of the outer face; head remains proud inside the case.
       const screwHome = (i) => {
-        const { side, innerFaceX, y, z } = screwHole(i);
-        const tipX = innerFaceX + side * thickness * 0.7;
-        return [tipX - side * screwHalf, y, z];
+        const g = screwGeom(i);
+        const tipX = g.innerFaceX + g.side * g.shaftIn;
+        return [tipX - g.side * g.half, g.y, g.z];
       };
-
-      // Side panels: clearly left / right of the assembly footprint.
-      const leftSide = add(origin, [
-        -sideOffset - sideGap,
-        -40 * explode,
-        height / 2,
-      ]);
-      const rightSide = add(origin, [
-        sideOffset + sideGap,
-        -40 * explode,
-        height / 2,
-      ]);
-      placeBoard('side', 0, leftSide, thickness, depth, height, 0);
-      placeBoard('side', 1, rightSide, thickness, depth, height, 1);
+      const drawCamScrew = (center, side, angle, len, half) => {
+        const t = axialX(center, side, angle);
+        // Threaded shaft (tip half) + larger head on the inner/proud end.
+        this.cylinder(
+          (p) => t([p[0], p[1], p[2] - half * 0.25]),
+          3.2,
+          len * 0.7,
+          null,
+          true,
+        );
+        this.cylinder(
+          (p) => t([p[0], p[1], p[2] + half - 2]),
+          5.2,
+          4,
+          angle,
+        );
+      };
 
       // Structural boards: front row while exploded, then seat into the frame.
       const boards = [
@@ -141,17 +152,20 @@
         return { center, w, d };
       });
 
-      // Cam locks seat into the top face of bottom / fixed / top near each side.
+      // Cam locks sit in face holes of bottom / fixed / top (BILLY steps 4–5).
+      const camH = 9;
       const camSeat = (i) => {
         const side = i < 6 ? -1 : 1;
         const local = i % 6;
         const zRow = Math.floor(local / 2);
         const n = local % 2;
         const board = boardCenters[zRow + 1];
+        const ySpan = Math.max(24, board.d * 0.28);
         return [
-          board.center[0] + side * (board.w / 2 - 14),
-          board.center[1] + (n === 0 ? -1 : 1) * (board.d * 0.28),
-          board.center[2] + thickness / 2 - 3,
+          board.center[0] + side * (board.w / 2 - 16),
+          board.center[1] + (n === 0 ? -1 : 1) * Math.min(ySpan, board.d / 2 - 18),
+          // Recess so the cam lives in the hole, flush with the board face.
+          board.center[2] + thickness / 2 - camH / 2,
         ];
       };
 
@@ -204,41 +218,38 @@
         camPass = clamp(t * 12 - activeCam);
       }
 
-      // Cam screws: tray → hole entrance → insert into wood → then turn (TIGERTASS).
+      // Cam screws: tray → hole → insert into face → then turn (BILLY step 2 / TIGERTASS).
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
         const parked = [ox - 200 + col * 48, oy - 360 - row * 55, 14 + row * 2];
+        const g = screwGeom(i);
         const hover = screwHover(i);
         const home = screwHome(i);
-        const tipSign = i < 6 ? -1 : 1;
         let approach = 0,
           insert = 0,
           drive = 0;
         if (i < activeScrew || a >= phase.prepared) {
           approach = insert = drive = 1;
         } else if (i === activeScrew) {
-          // Seat tip in the panel before any axial turn.
           approach = smooth(clamp(screwPass / 0.3));
           insert = smooth(clamp((screwPass - 0.3) / 0.15));
           drive = smooth(clamp((screwPass - 0.48) / 0.4));
         }
         const atHole = mix(parked, hover, approach);
-        const sink = insert * 0.4 + drive * 0.6;
+        const sink = insert * 0.35 + drive * 0.65;
         const center = mix(atHole, home, sink);
-        // No spin until the fastener is in the wood.
         const angle = drive * Math.PI * 4;
         this.partKind = 'camscrew';
         this.partIndex = 11 + i;
-        const t = axialX(center, tipSign, angle);
-        this.cylinder(t, 4.5, screwLen, 0, true);
+        drawCamScrew(center, g.side, angle, g.len, g.half);
         if (this.labels[11 + i] && approach < 0.85) {
-          const anchor = axialX(center, tipSign)([0, 0, -screwHalf]);
+          const anchor = axialX(center, g.side)([0, 0, g.half]);
           this.partCaption(this.labels[11 + i], anchor);
         }
       }
 
-      // Cam locks: tray → seat in board, then quarter-turn only after seated.
+      // Cam locks: tray → recess into board face hole → then quarter-turn.
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
@@ -252,9 +263,9 @@
             turn = 1;
           } else if (i === activeCam) {
             fit = smooth(clamp(camPass / 0.28));
-            // Quarter-turn only once the cam lives in the wood.
             turn = smooth(clamp((camPass - 0.35) / 0.5));
           } else {
+            // Track the moving board — never a fixed grid in empty air.
             fit = smooth(clamp((frame - 0.05 - (i % 6) * 0.04) / 0.4));
           }
         }
@@ -262,47 +273,46 @@
         const angle = turn * (Math.PI / 2);
         this.partKind = 'cam';
         this.partIndex = 23 + i;
-        const t = transform(center, angle, 0);
-        this.cylinder(t, 8, 10, Math.PI / 2);
+        this.cylinder(transform(center, angle, 0), 7.5, camH, angle);
         if (this.labels[23 + i] && fit < 0.85) {
-          const anchor = transform(center)([0, 0, -8]);
+          const anchor = transform(center)([0, 0, camH / 2 + 2]);
           this.partCaption(this.labels[23 + i], anchor);
         }
       }
 
-      // Dowels: tray into the live board ends (hand-pushed, no driver).
+      // Dowels: into board edge holes (BILLY step 1) — half in wood, stub out.
+      const dowelLen = 22;
       for (let i = 0; i < 8; i++) {
         const parked = [ox - 320 + (i % 4) * 36, oy - 480, 10];
         const board = boardCenters[i % 4];
         const side = i < 4 ? -1 : 1;
-        const seated = [
-          board.center[0] + side * (board.w / 2 - 6),
-          board.center[1],
-          board.center[2],
-        ];
+        const edgeX = board.center[0] + side * (board.w / 2);
+        // Tip into the board; stub protrudes for the side-panel hole.
+        const seated = [edgeX, board.center[1], board.center[2]];
         const fit = smooth(clamp((prep - i * 0.05) / 0.5));
         this.partKind = 'dowel';
         this.partIndex = 36 + i;
         this.cylinder(
-          transform(mix(parked, seated, fit), 0, Math.PI / 2),
+          axialX(mix(parked, seated, fit), -side, 0),
           3.5,
-          22,
+          dowelLen,
         );
       }
 
-      // Shelf pins: sink into the side-panel holes (not hanging in open air).
-      const pinLen = 14,
-        pinHalf = pinLen / 2;
+      // Shelf pins: into side-panel face holes, head proud inside to hold shelves.
       for (let i = 0; i < 8; i++) {
         const shelf = Math.floor(i / 2);
         const side = i % 2 === 0 ? -1 : 1;
         const parked = [ox + 420, oy + 80 + shelf * 40, 8];
-        const panelX = (side < 0 ? leftSide : rightSide)[0];
-        const innerFaceX = panelX - side * (thickness / 2);
-        const tipX = innerFaceX + side * thickness * 0.55;
+        const panel = side < 0 ? leftSide : rightSide;
+        const innerFaceX = panel[0] - side * (thickness / 2);
+        const shaftIn = thickness * 0.55;
+        const headProud = 7;
+        const pinLen = shaftIn + headProud;
+        const tipX = innerFaceX + side * shaftIn;
         const seated = [
-          tipX - side * pinHalf,
-          oy + (i % 2 === 0 ? -depth * 0.25 : depth * 0.25),
+          tipX - side * (pinLen / 2),
+          panel[1] + (i % 2 === 0 ? -depth * 0.25 : depth * 0.25),
           shelfHeights[shelf],
         ];
         const local = clamp((shelfT - shelf * 0.12) / 0.35);
@@ -310,7 +320,7 @@
         this.partIndex = 44 + i;
         this.cylinder(
           axialX(mix(parked, seated, smooth(local)), side, 0),
-          2.8,
+          2.6,
           pinLen,
         );
       }
@@ -324,30 +334,27 @@
         let opacity = 1;
 
         if (activeScrew >= 0) {
-          const tipSign = activeScrew < 6 ? -1 : 1;
+          const g = screwGeom(activeScrew);
           const insert = smooth(clamp((screwPass - 0.3) / 0.15));
           const drive = smooth(clamp((screwPass - 0.48) / 0.4));
           const withdraw = smooth(clamp((screwPass - 0.9) / 0.1));
-          // Match TIGERTASS: screwdriver only after the screw tip is in the wood.
+          // Screwdriver only after the tip is in the face hole (TIGERTASS / BILLY).
           if (insert < 1) {
             toolTransform = transform(toolRest, 0.55, 0.15);
             opacity = 1 - insert * 0.15;
           } else {
             const home = screwHome(activeScrew);
+            // Drive from inside the case onto the proud head.
             const head = [
-              home[0] - tipSign * (screwHalf + 2),
+              home[0] - g.side * (g.half + 2),
               home[1],
               home[2],
             ];
-            const standOff = [
-              head[0] - tipSign * 70,
-              head[1],
-              head[2],
-            ];
+            const standOff = [head[0] - g.side * 70, head[1], head[2]];
             const engage = smooth(clamp((screwPass - 0.45) / 0.08));
             toolCenter = mix(standOff, head, engage);
             toolCenter = mix(toolCenter, standOff, withdraw);
-            toolTransform = axialX(toolCenter, tipSign, drive * Math.PI * 4);
+            toolTransform = axialX(toolCenter, g.side, drive * Math.PI * 4);
             opacity = Math.max(engage, 1 - withdraw);
           }
         } else if (activeCam >= 0) {

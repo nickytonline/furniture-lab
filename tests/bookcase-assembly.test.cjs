@@ -440,3 +440,49 @@ test('shelf pins seat inside the side panels when fitted', () => {
     );
   }
 });
+
+test('driven cam screws keep the head inside and tip short of the outer face', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const model = context.Flatpack.bookcaseModel;
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  // End of prep — all cam screws driven into the (still exploded) sides.
+  app.scene.amount = phase.prepared;
+  app.scene.build();
+  const screws = app.scene.faces.filter(
+    (f) => f.kind === 'camscrew' && f.partIndex === 11 && !f.stroke,
+  );
+  const xs = screws.flatMap((f) => f.points.map((p) => p[0]));
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const panelX = -model.sideOffset - 280;
+  const outerFace = panelX - model.thickness / 2;
+  const innerFace = panelX + model.thickness / 2;
+  // Tip is the more-outer extent; must stay inside the outer face.
+  assert.ok(minX > outerFace - 0.5, 'tip does not pierce the outer face');
+  // Head is the more-inner extent; stays proud of the inner face into the case.
+  assert.ok(maxX > innerFace, 'head stays proud on the inner face');
+});
+
+test('cams recess into board faces rather than floating above them', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  app.scene.amount = 1;
+  app.scene.build();
+  const cams = app.scene.faces.filter(
+    (f) => f.kind === 'cam' && f.partIndex === 23 && !f.stroke,
+  );
+  assert.ok(cams.length > 0);
+  const zs = cams.flatMap((f) => f.points.map((p) => p[2]));
+  const boardTop = context.Flatpack.bookcaseModel.boardZ.bottom +
+    context.Flatpack.bookcaseModel.thickness / 2;
+  const maxZ = Math.max(...zs);
+  // Cam top should be near the board face, not hovering centimeters above.
+  assert.ok(
+    maxZ < boardTop + 3,
+    'cam does not float above the board face',
+  );
+  assert.ok(Math.min(...zs) < boardTop, 'cam body sits down in the hole');
+});
