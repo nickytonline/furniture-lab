@@ -2,20 +2,20 @@
 (() => {
   const phase = Object.freeze({
     inventory: 0,
-    prepared: 22,
-    firstSide: 40,
-    topFitted: 52,
-    frameClosed: 68,
-    backFitted: 82,
-    shelvesFitted: 96,
+    prepared: 18,
+    firstSide: 34,
+    topFitted: 48,
+    frameClosed: 62,
+    backFitted: 76,
+    shelvesFitted: 94,
     complete: 100,
   });
   const span = Object.freeze({
-    prepare: 22,
-    board: 6,
-    cam: 4,
-    back: 14,
-    shelf: 3.5,
+    prepare: 18,
+    board: 5,
+    cam: 3,
+    back: 12,
+    shelf: 3,
   });
   const fraction = (values) =>
     Object.freeze(
@@ -31,15 +31,16 @@
     const t = clamp(value);
     return t * t * (3 - 2 * t);
   };
+  // Wall-clock timeline (~18s full Assemble), not the old 42s crawl.
   const timeline = [
     [0, 0],
-    [phase.prepared, 8000],
-    [phase.firstSide, 14000],
-    [phase.topFitted, 18000],
-    [phase.frameClosed, 24000],
-    [phase.backFitted, 30000],
-    [phase.shelvesFitted, 38000],
-    [phase.complete, 42000],
+    [phase.prepared, 2800],
+    [phase.firstSide, 5200],
+    [phase.topFitted, 7800],
+    [phase.frameClosed, 10500],
+    [phase.backFitted, 13000],
+    [phase.shelvesFitted, 16500],
+    [phase.complete, 18000],
   ];
   function mapTimeline(value, inverse = false) {
     const x = inverse ? 1 : 0,
