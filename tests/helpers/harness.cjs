@@ -259,7 +259,12 @@ function boot({
       documentElement: {},
       addEventListener() {},
     },
-    getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
+    getComputedStyle: () => ({
+      getPropertyValue: () => 'oklch(50% .01 90)',
+      // Harness has no real CSSOM; scenes fall back to THEME_COLOR_FALLBACKS.
+      color: '',
+      backgroundColor: '',
+    }),
     ResizeObserver: class {
       observe() {}
     },

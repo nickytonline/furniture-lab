@@ -36,27 +36,7 @@
         typeof this.ctx.drawElementImage === 'function' &&
         typeof canvas.requestPaint === 'function';
       canvas.dataset.native = String(this.native);
-      const style = getComputedStyle(document.documentElement);
-      this.colors = Object.fromEntries(
-        [
-          'ink',
-          'rule',
-          'wood',
-          'wood-side',
-          'wood-dark',
-          'grain',
-          'metal',
-          'metal-light',
-          'metal-dark',
-          'hole',
-          'accent',
-          'shadow',
-          'success',
-          'found-outline',
-          'focus',
-          'white',
-        ].map((k) => [k, style.getPropertyValue(`--color-${k}`).trim()]),
-      );
+      this.colors = window.Flatpack.readThemeColors();
       if (this.native && labels.length)
         canvas.addEventListener('paint', () => this.draw());
       else if (labels.length) {

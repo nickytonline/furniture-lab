@@ -11,6 +11,10 @@
   --color-wood-side: oklch(74% 0.075 74);
   --color-wood-dark: oklch(65% 0.07 72);
   --color-grain: oklch(70% 0.065 77);
+  /* Hex twins for environments that still surface unresolved oklch to canvas. */
+  --color-wood-fallback: #e2c48a;
+  --color-wood-side-fallback: #c9a36a;
+  --color-wood-dark-fallback: #b08958;
   --color-metal: oklch(72% 0.012 245);
   --color-success: oklch(39% 0.09 153);
   --color-found-outline: oklch(55% 0.17 150);

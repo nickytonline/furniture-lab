@@ -23,5 +23,81 @@
       ];
     };
   }
+  // Canvas-safe hex twins. Used when CSS still surfaces unresolved oklch()
+  // (Safari Canvas2D rejects oklch fillStyle → black silhouettes).
+  const THEME_COLOR_FALLBACKS = {
+    ink: '#2a2f38',
+    rule: '#d4cfc4',
+    wood: '#e2c48a',
+    'wood-side': '#c9a36a',
+    'wood-dark': '#b08958',
+    grain: '#c4a574',
+    metal: '#a8b0bc',
+    'metal-light': '#d8dde4',
+    'metal-dark': '#6b7380',
+    hole: '#4a3f32',
+    accent: '#3b5bdb',
+    shadow: 'rgba(80, 70, 55, 0.08)',
+    success: '#2f6b4f',
+    'found-outline': '#3d9a5f',
+    focus: '#2a3f8f',
+    white: '#faf9f6',
+  };
+  function isUsableCssColor(value) {
+    return Boolean(
+      value &&
+        value !== 'rgba(0, 0, 0, 0)' &&
+        !value.startsWith('oklch(') &&
+        !value.startsWith('color('),
+    );
+  }
+  // Resolve theme tokens to rgb()/hex so Canvas2D fillStyle works on Safari.
+  function readThemeColors(keys = Object.keys(THEME_COLOR_FALLBACKS)) {
+    const rootStyle = getComputedStyle(document.documentElement);
+    let probe = null;
+    try {
+      const el = document.createElement('span');
+      if (el && typeof el.setAttribute === 'function' && el.style) {
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText =
+          'position:absolute;left:-9999px;top:0;width:1px;height:1px;pointer-events:none;';
+        if (typeof document.documentElement.append === 'function') {
+          document.documentElement.append(el);
+        } else if (typeof document.body?.appendChild === 'function') {
+          document.body.appendChild(el);
+        }
+        probe = el;
+      }
+    } catch {
+      probe = null;
+    }
+    const colors = {};
+    for (const key of keys) {
+      let value = '';
+      if (probe) {
+        probe.style.backgroundColor = '';
+        probe.style.color = `var(--color-${key})`;
+        value = getComputedStyle(probe).color || '';
+        if (!isUsableCssColor(value) || key === 'shadow') {
+          probe.style.color = '';
+          probe.style.backgroundColor = `var(--color-${key})`;
+          value = getComputedStyle(probe).backgroundColor || '';
+        }
+      }
+      if (!isUsableCssColor(value)) {
+        value = rootStyle.getPropertyValue(`--color-${key}-fallback`).trim();
+      }
+      if (!isUsableCssColor(value)) {
+        value = rootStyle.getPropertyValue(`--color-${key}`).trim();
+      }
+      if (!isUsableCssColor(value)) {
+        value = THEME_COLOR_FALLBACKS[key] || '#c4a574';
+      }
+      colors[key] = value;
+    }
+    if (probe && typeof probe.remove === 'function') probe.remove();
+    return colors;
+  }
   window.Flatpack.math = { motionEase, mix, add, mul, transform };
+  window.Flatpack.readThemeColors = readThemeColors;
 })();
