@@ -14,6 +14,7 @@
     navigationVersion: 0,
     stepTransition: null,
     automated: false,
+    playbackSpeed: 1,
   };
   app.key = app.sequential
     ? 'flatpack-lab:table:v5:individual'

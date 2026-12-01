@@ -211,7 +211,7 @@
         if (app.state.step < 3) app.go(app.state.step + 1);
       });
       document
-        .querySelectorAll('[data-step]')
+        .querySelectorAll('#furniture-tigertass [data-step]')
         .forEach((button) =>
           button.addEventListener('click', () =>
             app.go(Number(button.dataset.step)),

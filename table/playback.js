@@ -150,9 +150,10 @@
       const fromTime = app.mapTimeline(app.preview),
         toTime = app.mapTimeline(target),
         started = performance.now(),
+        speed = app.playbackSpeed > 0 ? app.playbackSpeed : 1,
         duration = Math.max(
           timing.minimumPlaybackDuration,
-          Math.abs(toTime - fromTime),
+          Math.abs(toTime - fromTime) / speed,
         );
       function tick(now) {
         const t = Math.min(1, (now - started) / duration);
@@ -203,7 +204,7 @@
       });
 
       document
-        .querySelectorAll('[data-joint]')
+        .querySelectorAll('#furniture-tigertass [data-joint]')
         .forEach((button, i) =>
           button.addEventListener('click', () => app.selectJoint(i)),
         );
@@ -234,6 +235,22 @@
         }
         app.startAutomatic();
       });
+      const speedSelect = $('playback-speed');
+      if (speedSelect) {
+        const options = [0.75, 1, 1.25, 1.5, 2];
+        speedSelect.value = String(app.playbackSpeed);
+        speedSelect.addEventListener('change', () => {
+          const next = Number(speedSelect.value);
+          app.playbackSpeed = options.includes(next) ? next : 1;
+          if (app.frame !== null) {
+            const target = app.preview >= 99.9 ? 0 : 100;
+            app.stop();
+            app.automated = true;
+            if (target === 0) app.setPreview(0);
+            app.animateTo(target === 0 ? 100 : target);
+          }
+        });
+      }
       $('assembly-range').addEventListener('input', (event) => {
         app.stop();
         const limit = app.automated

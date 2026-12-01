@@ -253,12 +253,18 @@ function boot({
       getElementById: (id) => elements[id],
       createElement: bitmapCanvas,
       querySelectorAll: (selector) =>
-        selector === '[data-joint]' ? joints : steps,
-      querySelector: () => panel,
+        selector.includes('[data-joint]') ? joints : steps,
+      querySelector: (selector) =>
+        selector.includes('inventory-panel') ? panel : null,
       documentElement: {},
       addEventListener() {},
     },
-    getComputedStyle: () => ({ getPropertyValue: () => 'oklch(50% .01 90)' }),
+    getComputedStyle: () => ({
+      getPropertyValue: () => 'oklch(50% .01 90)',
+      // Harness has no real CSSOM; scenes fall back to THEME_COLOR_FALLBACKS.
+      color: '',
+      backgroundColor: '',
+    }),
     ResizeObserver: class {
       observe() {}
     },

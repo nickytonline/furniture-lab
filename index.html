@@ -45,23 +45,29 @@
       name="twitter:image:alt"
       content="Disassembled TIGERTASS side table: a tabletop, four legs, four screws, four cam locks, and a screwdriver, each labeled by part reference."
     />
-    <link rel="stylesheet" href="styles.css?v=17" />
-    <script src="assembly-timing.js?v=20261130-refactor1" defer></script>
-    <script src="scene/math.js?v=20261130-refactor1" defer></script>
-    <script src="scene/model.js?v=20261130-refactor1" defer></script>
-    <script src="scene/geometry.js?v=20261130-refactor1" defer></script>
-    <script src="scene/poses.js?v=20261130-refactor1" defer></script>
-    <script src="scene/camera.js?v=20261130-refactor1" defer></script>
-    <script src="scene/controls.js?v=20261130-refactor1" defer></script>
-    <script src="scene/effects.js?v=20261130-refactor1" defer></script>
-    <script src="scene.js?v=20261130-refactor1" defer></script
-    ><script src="table/state.js?v=20261130-refactor1" defer></script>
-    <script src="table/navigation.js?v=20261130-refactor1" defer></script>
-    <script src="table/view.js?v=20261130-refactor1" defer></script>
-    <script src="table/playback.js?v=20261130-refactor1" defer></script>
-    <script src="table/interactions.js?v=20261130-refactor1" defer></script>
-    <script src="table.js?v=20261130-refactor1" defer></script
-    ><script src="name.js?v=9" defer></script>
+    <link rel="stylesheet" href="styles.css?v=22" />
+    <script src="assembly-timing.js?v=20261130-lay1" defer></script>
+    <script src="scene/math.js?v=20261130-lay1" defer></script>
+    <script src="scene/model.js?v=20261130-lay1" defer></script>
+    <script src="scene/geometry.js?v=20261130-lay1" defer></script>
+    <script src="scene/poses.js?v=20261130-lay1" defer></script>
+    <script src="scene/camera.js?v=20261130-lay1" defer></script>
+    <script src="scene/controls.js?v=20261130-lay1" defer></script>
+    <script src="scene/effects.js?v=20261130-lay1" defer></script>
+    <script src="scene.js?v=20261130-lay1" defer></script
+    ><script src="table/state.js?v=20261130-lay1" defer></script>
+    <script src="table/navigation.js?v=20261130-lay1" defer></script>
+    <script src="table/view.js?v=20261130-lay1" defer></script>
+    <script src="table/playback.js?v=20261130-lay1" defer></script>
+    <script src="table/interactions.js?v=20261130-lay1" defer></script>
+    <script src="table.js?v=20261130-lay1" defer></script
+    >    <script src="bookcase-timing.js?v=20261130-hyll16" defer></script>
+    <script src="bookcase/model.js?v=20261130-hyll16" defer></script>
+    <script src="bookcase/poses.js?v=20261130-hyll16" defer></script>
+    <script src="bookcase/scene.js?v=20261130-hyll16" defer></script>
+    <script src="bookcase/app.js?v=20261130-hyll16" defer></script>
+    <script src="furniture.js?v=20261130-hyll16" defer></script>
+    <script src="name.js?v=9" defer></script>
   </head>
   <body>
     <div class="assembly-main">
@@ -83,7 +89,14 @@
               ></button
             ></h1
           ><span class="sr-only" id="translation-status" role="status"></span
-          ><p>Side table · Assembly instructions</p></div
+          ><p id="furniture-subtitle">Side table · Assembly instructions</p
+          ><label class="furniture-picker-label" for="furniture-picker"
+            >Furniture
+            <select id="furniture-picker" class="furniture-picker">
+              <option value="tigertass">TIGERTASS · side table</option>
+              <option value="hyllbjorn">HYLLBJÖRN · bookcase</option>
+            </select></label
+          ></div
         ><div class="progress-summary"
           ><span id="progress-text">0 of 4 steps complete</span
           ><progress
@@ -92,10 +105,19 @@
             max="4"
             value="0"
             >0 of 4 steps complete</progress
+          ><span id="book-progress-text" hidden>0 of 5 steps complete</span
+          ><progress
+            id="book-progress"
+            aria-labelledby="book-progress-text"
+            max="5"
+            value="0"
+            hidden
+            >0 of 5 steps complete</progress
           ></div
         ></header
       >
       <main>
+        <div id="furniture-tigertass" class="furniture-demo">
         <div class="support-note" id="support-note" hidden
           ><strong>This experiment needs HTML-in-canvas.</strong> Open in a
           supporting version of Google Chrome. If needed, enable
@@ -431,6 +453,15 @@
             <div class="assembly-controls"
               ><button type="button" class="button primary" id="play"
                 ><span aria-hidden="true">▶</span> Assemble</button
+              ><label class="playback-speed" for="playback-speed"
+                >Speed
+                <select id="playback-speed" aria-label="Assembly playback speed">
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2×</option>
+                </select></label
               ><div class="scrubber"
                 ><label for="assembly-range" class="sr-only"
                   >Assembly preview</label
@@ -688,6 +719,671 @@
             checklist.</p
           ></noscript
         >
+        </div>
+
+        <div id="furniture-hyllbjorn" class="furniture-demo" hidden>
+          <div class="support-note" id="book-support-note" hidden
+            ><strong>This experiment needs HTML-in-canvas.</strong> Open in a
+            supporting version of Google Chrome. The drawing and guided steps
+            still work here.</div
+          >
+          <div class="workbench">
+            <aside
+              class="packing-list inventory-panel"
+              aria-labelledby="book-packing-title"
+              ><p class="eyebrow">BEFORE YOU BEGIN</p
+              ><h2 id="book-packing-title">In the box</h2
+              ><p>Select each piece to mark it found.</p
+              ><table
+                ><thead
+                  ><tr
+                    ><th scope="col">Piece</th><th scope="col">Qty.</th
+                    ><th scope="col">Found</th></tr
+                  ></thead
+                ><tbody
+                  >                <tr id="book-inventory-screwdriver"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">⌕</span
+                    >Screwdriver · S1<small>Phillips · included</small></th
+                  ><td>×1</td
+                  ><td><output id="book-screwdriver-count">0 of 1</output></td></tr
+                >                <tr id="book-inventory-camscrews"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">⌁</span
+                    >Cam screws · B<small>118331</small></th
+                  ><td>×12</td
+                  ><td><output id="book-camscrews-count">0 of 12</output></td></tr
+                >                <tr id="book-inventory-dowels"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">┃</span
+                    >Dowels · W<small>101351</small></th
+                  ><td>×16</td
+                  ><td><output id="book-dowels-count">0 of 16</output></td></tr
+                >                <tr id="book-inventory-cams"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">⊙</span
+                    >Cam locks · D<small>119081</small></th
+                  ><td>×12</td
+                  ><td><output id="book-cams-count">0 of 12</output></td></tr
+                >                <tr id="book-inventory-pins"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">╷</span
+                    >Shelf pins · P<small>131372</small></th
+                  ><td>×16</td
+                  ><td><output id="book-pins-count">0 of 16</output></td></tr
+                >                <tr id="book-inventory-fasteners"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">⌖</span
+                    >Back fasteners · F<small>151705 + 151706</small></th
+                  ><td>×18</td
+                  ><td><output id="book-fasteners-count">0 of 18</output></td></tr
+                >                <tr id="book-inventory-sides"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">▯</span
+                    >Side panels · L<small></small></th
+                  ><td>×2</td
+                  ><td><output id="book-sides-count">0 of 2</output></td></tr
+                >                <tr id="book-inventory-boards"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">▱</span
+                    >Top · bottom · fixed · plinth<small></small></th
+                  ><td>×4</td
+                  ><td><output id="book-boards-count">0 of 4</output></td></tr
+                >                <tr id="book-inventory-back"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">▭</span
+                    >Back panel · R<small></small></th
+                  ><td>×1</td
+                  ><td><output id="book-back-count">0 of 1</output></td></tr
+                >                <tr id="book-inventory-shelves"
+                  ><th scope="row"
+                    ><span class="part-symbol" aria-hidden="true">═</span
+                    >Shelves · H<small></small></th
+                  ><td>×4</td
+                  ><td><output id="book-shelves-count">0 of 4</output></td></tr
+                ></tbody
+                ></table
+              ><div id="book-hardware-mount" class="book-hardware-mount" aria-hidden="true"></div
+              ><p id="book-inventory-status">86 pieces unchecked.</p
+              ><div class="legend-key"
+                ><p><span class="legend-swatch"></span>Found</p
+                ><p
+                  ><span class="legend-swatch connecting"></span>Assembling</p
+                ></div
+              ><p class="packing-help"
+                >Checks are optional during assembly. Wall anchors are noted in
+                the manual but omitted from this interactive sequence.</p
+              ></aside
+            >
+            <section
+              class="drawing-panel"
+              aria-label="Interactive bookcase assembly illustration"
+            >
+              <div class="drawing-toolbar"
+                ><span id="book-view-caption" role="status" aria-live="polite"
+                  >Parts</span
+                ></div
+              >
+              <form
+                class="scene-wrap"
+                id="book-parts-form"
+                aria-label="Verify the bookcase parts"
+              >
+                <canvas
+                  id="book-assembly"
+                  tabindex="0"
+                  layoutsubtree
+                  content="drawable"
+                  aria-label="Exploded bookcase with selectable pieces"
+                  aria-describedby="book-scene-description book-rotation-help"
+                >
+                <label class="part-label leg-label" id="label-book-part-side-1" drawable
+                  ><input
+                    id="book-part-side-1"
+                    name="sides"
+                    value="side-1"
+                    type="checkbox"
+                    required
+                    aria-label="Side panel L, 1 of 2"
+                  /><span aria-hidden="true">L</span></label
+                >
+                <label class="part-label leg-label" id="label-book-part-side-2" drawable
+                  ><input
+                    id="book-part-side-2"
+                    name="sides"
+                    value="side-2"
+                    type="checkbox"
+                    required
+                    aria-label="Side panel L, 2 of 2"
+                  /><span aria-hidden="true">L</span></label
+                >
+                <label class="part-label tabletop-label" id="label-book-part-plinth" drawable
+                  ><input
+                    id="book-part-plinth"
+                    name="plinth"
+                    value="book-part-plinth"
+                    type="checkbox"
+                    required
+                    aria-label="Plinth K1"
+                  /><span aria-hidden="true">K1</span></label
+                >
+                <label class="part-label tabletop-label" id="label-book-part-bottom" drawable
+                  ><input
+                    id="book-part-bottom"
+                    name="bottom"
+                    value="book-part-bottom"
+                    type="checkbox"
+                    required
+                    aria-label="Bottom shelf U1"
+                  /><span aria-hidden="true">U1</span></label
+                >
+                <label class="part-label tabletop-label" id="label-book-part-fixed" drawable
+                  ><input
+                    id="book-part-fixed"
+                    name="fixed"
+                    value="book-part-fixed"
+                    type="checkbox"
+                    required
+                    aria-label="Fixed shelf M1"
+                  /><span aria-hidden="true">M1</span></label
+                >
+                <label class="part-label tabletop-label" id="label-book-part-top" drawable
+                  ><input
+                    id="book-part-top"
+                    name="top"
+                    value="book-part-top"
+                    type="checkbox"
+                    required
+                    aria-label="Top panel T1"
+                  /><span aria-hidden="true">T1</span></label
+                >
+                <label class="part-label tabletop-label" id="label-book-part-back" drawable
+                  ><input
+                    id="book-part-back"
+                    name="back"
+                    value="book-part-back"
+                    type="checkbox"
+                    required
+                    aria-label="Back panel R1"
+                  /><span aria-hidden="true">R1</span></label
+                >
+                <label class="part-label leg-label" id="label-book-part-shelf-1" drawable
+                  ><input
+                    id="book-part-shelf-1"
+                    name="shelves"
+                    value="shelf-1"
+                    type="checkbox"
+                    required
+                    aria-label="Shelf H, 1 of 4"
+                  /><span aria-hidden="true">H</span></label
+                >
+                <label class="part-label leg-label" id="label-book-part-shelf-2" drawable
+                  ><input
+                    id="book-part-shelf-2"
+                    name="shelves"
+                    value="shelf-2"
+                    type="checkbox"
+                    required
+                    aria-label="Shelf H, 2 of 4"
+                  /><span aria-hidden="true">H</span></label
+                >
+                <label class="part-label leg-label" id="label-book-part-shelf-3" drawable
+                  ><input
+                    id="book-part-shelf-3"
+                    name="shelves"
+                    value="shelf-3"
+                    type="checkbox"
+                    required
+                    aria-label="Shelf H, 3 of 4"
+                  /><span aria-hidden="true">H</span></label
+                >
+                <label class="part-label leg-label" id="label-book-part-shelf-4" drawable
+                  ><input
+                    id="book-part-shelf-4"
+                    name="shelves"
+                    value="shelf-4"
+                    type="checkbox"
+                    required
+                    aria-label="Shelf H, 4 of 4"
+                  /><span aria-hidden="true">H</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-1" drawable
+                  ><input
+                    id="book-part-camscrew-1"
+                    name="camscrews"
+                    value="camscrew-1"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 1 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-2" drawable
+                  ><input
+                    id="book-part-camscrew-2"
+                    name="camscrews"
+                    value="camscrew-2"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 2 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-3" drawable
+                  ><input
+                    id="book-part-camscrew-3"
+                    name="camscrews"
+                    value="camscrew-3"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 3 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-4" drawable
+                  ><input
+                    id="book-part-camscrew-4"
+                    name="camscrews"
+                    value="camscrew-4"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 4 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-5" drawable
+                  ><input
+                    id="book-part-camscrew-5"
+                    name="camscrews"
+                    value="camscrew-5"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 5 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-6" drawable
+                  ><input
+                    id="book-part-camscrew-6"
+                    name="camscrews"
+                    value="camscrew-6"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 6 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-7" drawable
+                  ><input
+                    id="book-part-camscrew-7"
+                    name="camscrews"
+                    value="camscrew-7"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 7 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-8" drawable
+                  ><input
+                    id="book-part-camscrew-8"
+                    name="camscrews"
+                    value="camscrew-8"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 8 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-9" drawable
+                  ><input
+                    id="book-part-camscrew-9"
+                    name="camscrews"
+                    value="camscrew-9"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 9 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-10" drawable
+                  ><input
+                    id="book-part-camscrew-10"
+                    name="camscrews"
+                    value="camscrew-10"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 10 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-11" drawable
+                  ><input
+                    id="book-part-camscrew-11"
+                    name="camscrews"
+                    value="camscrew-11"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 11 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-camscrew-12" drawable
+                  ><input
+                    id="book-part-camscrew-12"
+                    name="camscrews"
+                    value="camscrew-12"
+                    type="checkbox"
+                    required
+                    aria-label="Cam screw B, 12 of 12"
+                  /><span aria-hidden="true">B</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-1" drawable
+                  ><input
+                    id="book-part-cam-1"
+                    name="cams"
+                    value="cam-1"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 1 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-2" drawable
+                  ><input
+                    id="book-part-cam-2"
+                    name="cams"
+                    value="cam-2"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 2 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-3" drawable
+                  ><input
+                    id="book-part-cam-3"
+                    name="cams"
+                    value="cam-3"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 3 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-4" drawable
+                  ><input
+                    id="book-part-cam-4"
+                    name="cams"
+                    value="cam-4"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 4 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-5" drawable
+                  ><input
+                    id="book-part-cam-5"
+                    name="cams"
+                    value="cam-5"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 5 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-6" drawable
+                  ><input
+                    id="book-part-cam-6"
+                    name="cams"
+                    value="cam-6"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 6 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-7" drawable
+                  ><input
+                    id="book-part-cam-7"
+                    name="cams"
+                    value="cam-7"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 7 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-8" drawable
+                  ><input
+                    id="book-part-cam-8"
+                    name="cams"
+                    value="cam-8"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 8 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-9" drawable
+                  ><input
+                    id="book-part-cam-9"
+                    name="cams"
+                    value="cam-9"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 9 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-10" drawable
+                  ><input
+                    id="book-part-cam-10"
+                    name="cams"
+                    value="cam-10"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 10 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-11" drawable
+                  ><input
+                    id="book-part-cam-11"
+                    name="cams"
+                    value="cam-11"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 11 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label hardware-label" id="label-book-part-cam-12" drawable
+                  ><input
+                    id="book-part-cam-12"
+                    name="cams"
+                    value="cam-12"
+                    type="checkbox"
+                    required
+                    aria-label="Cam lock D, 12 of 12"
+                  /><span aria-hidden="true">D</span></label
+                >
+                <label class="part-label screwdriver-label" id="label-book-part-screwdriver" drawable
+                  ><input
+                    id="book-part-screwdriver"
+                    name="screwdriver"
+                    value="screwdriver"
+                    type="checkbox"
+                    required
+                    aria-label="Included screwdriver S1"
+                  /><span aria-hidden="true">S1</span></label
+                >
+                </canvas>
+              </form>
+              <p class="scene-description" id="book-scene-description"
+                >Click a piece or focus its label and press Space. A green outline
+                marks it found.</p
+              >
+              <p class="parts-key" id="book-inventory-summary" role="status"
+                >0 of 86 pieces found</p
+              >
+              <div class="assembly-controls"
+                ><button type="button" class="button primary" id="book-play"
+                  ><span aria-hidden="true">▶</span> Assemble</button
+                ><label class="playback-speed" for="book-playback-speed"
+                  >Speed
+                  <select id="book-playback-speed" aria-label="Assembly playback speed">
+                    <option value="0.75">0.75×</option>
+                    <option value="1" selected>1×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="2">2×</option>
+                  </select></label
+                ><div class="scrubber"
+                  ><label for="book-assembly-range" class="sr-only"
+                    >Assembly preview</label
+                  ><input
+                    id="book-assembly-range"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value="0"
+                  /><div
+                    ><span>Exploded</span
+                    ><output
+                      id="book-preview-value"
+                      for="book-assembly-range"
+                      aria-live="off"
+                      >0%</output
+                    ><span>Assembled</span></div
+                  ></div
+                ></div
+              >
+              <p id="book-rotation-help" class="scene-description"
+                >Drag to rotate, or focus the drawing and use ← / →. Home resets
+                the view.</p
+              ><div class="orbit-controls"
+                ><button
+                  type="button"
+                  id="book-rotate-left"
+                  class="button secondary"
+                  aria-label="Rotate bookcase left 45°"
+                  >↶ 45°</button
+                ><label for="book-rotation-range"
+                  >Rotate bookcase
+                  <output id="book-rotation-value" aria-live="off">0°</output></label
+                ><input
+                  id="book-rotation-range"
+                  type="range"
+                  min="-180"
+                  max="180"
+                  value="0"
+                /><button
+                  type="button"
+                  id="book-rotate-right"
+                  class="button secondary"
+                  aria-label="Rotate bookcase right 45°"
+                  >45° ↷</button
+                ></div
+              >
+              <div
+                class="drawing-options"
+                role="group"
+                aria-label="Drawing options"
+              >
+                <label class="toggle" title="Magnifier"
+                  ><input type="checkbox" id="book-magnify-view" /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <circle cx="10" cy="10" r="6"></circle>
+                    <path d="m15 15 6 6"></path></svg
+                  ><span class="drawing-option-label">Magnifier</span></label
+                >
+                <label class="toggle" title="Part labels"
+                  ><input type="checkbox" id="book-show-labels" checked /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M4 8V4h16v4M12 4v16M8 20h8"></path></svg
+                  ><span class="drawing-option-label">Part labels</span></label
+                >
+                <label class="toggle" title="Check all"
+                  ><input type="checkbox" id="book-check-all" /><svg
+                    class="drawing-option-icon"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                    <path class="all-checked-mark" d="m7 12 3 3 7-7"></path>
+                    <path class="some-checked-mark" d="M7 12h10"></path></svg
+                  ><span class="drawing-option-label">Check all</span></label
+                >
+              </div>
+              <p class="preview-note"
+                >Explore the animation. Your checklist stays yours.</p
+              >
+            </section>
+            <aside class="guide" aria-label="Bookcase assembly steps">
+            <nav class="step-nav" aria-label="Choose a bookcase step"
+              ><button type="button" aria-current="step" data-book-step="0" aria-label="Step 1">1</button
+              ><span></span
+              ><button type="button" data-book-step="1" disabled aria-label="Step 2">2</button
+              ><span></span
+              ><button type="button" data-book-step="2" disabled aria-label="Step 3">3</button
+              ><span></span
+              ><button type="button" data-book-step="3" disabled aria-label="Step 4">4</button
+              ><span></span
+              ><button type="button" data-book-step="4" disabled aria-label="Step 5">5</button
+              ></nav
+            >
+              <div class="step-content"
+                ><p class="eyebrow" id="book-step-counter">STEP 1 OF 5</p
+                ><h2 id="book-step-title" tabindex="-1">Check the parts.</h2
+                ><p id="book-step-description">Match the pieces to the parts list.</p
+                ><div class="instruction-note"
+                  ><span aria-hidden="true">i</span
+                  ><p id="book-step-tip"
+                    >Lay the boards on a soft surface before fitting dowels.</p
+                  ></div
+                ><div class="needed"
+                  ><span class="eyebrow">FOR THIS STEP</span
+                  ><p id="book-step-needs"
+                    >2 sides · top · bottom · fixed shelf · plinth · back · 4 shelves · hardware · screwdriver</p
+                  ></div
+                ></div
+              >
+            </aside>
+          </div>
+          <section class="finished" id="book-finished" hidden
+            ><div
+              ><span class="eyebrow">ALL FIVE STEPS COMPLETE</span
+              ><h2>Assembly complete.</h2><p>All five steps complete.</p></div
+            ><button type="button" class="button secondary" id="book-finished-view"
+              >View assembled</button
+            ></section
+          >
+          <div class="below-workbench"
+            ><p
+              >A simplified, IKEA-inspired bookcase. An interaction experiment, not
+              an official product manual.</p
+            ><button
+              type="button"
+              id="book-resume-progress"
+              class="text-button"
+              disabled
+              >Resume saved progress</button
+            ><button type="button" id="book-reset" class="text-button"
+              >Reset progress</button
+            ><button type="button" id="book-undo-reset" class="text-button" hidden
+              >Undo reset</button
+            ></div
+          >
+          <p id="book-announcement" class="sr-only" role="status"></p>
+          <div class="step-footer book-step-footer">
+            <nav aria-label="Bookcase step navigation">
+              <div class="step-actions"
+                ><button type="button" class="button secondary" id="book-previous" disabled
+                  >Previous</button
+                ><button
+                  type="submit"
+                  form="book-parts-form"
+                  class="button primary"
+                  id="book-next"
+                  disabled
+                  >Next step</button
+                ></div
+              >
+              <p class="saved-note" id="book-saved-note"
+                >Starts unchecked. Saved progress can be resumed below.</p
+              >
+            </nav>
+          </div>
+        </div>
       </main>
     </div>
     <footer class="step-footer">

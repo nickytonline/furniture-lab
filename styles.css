@@ -279,6 +279,63 @@ h2 {
 .page-heading p:not(.eyebrow) {
   color: var(--color-muted);
 }
+.furniture-picker-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  color: var(--color-muted);
+  font-size: 13px;
+}
+.furniture-picker {
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  padding: 6px 10px;
+  min-width: min(100%, 220px);
+}
+.furniture-demo[hidden] {
+  display: none !important;
+}
+.book-hardware-mount {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+/* Compact labels: CSS box must match BookcaseScene control() width/height. */
+#furniture-hyllbjorn .part-label {
+  width: 44px;
+  height: 28px;
+  padding: 2px 4px;
+  gap: 4px;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 1.1;
+}
+#furniture-hyllbjorn .part-label strong,
+#furniture-hyllbjorn .part-label span {
+  font-size: 12px;
+}
+#furniture-hyllbjorn .part-label input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+#furniture-hyllbjorn .hardware-label {
+  width: 32px;
+  height: 20px;
+  padding: 0;
+  font-size: 10px;
+}
+#furniture-hyllbjorn .screwdriver-label {
+  width: 44px;
+  height: 28px;
+}
 .progress-summary {
   width: 190px;
   flex-shrink: 0;
@@ -338,7 +395,8 @@ input[type='checkbox'] {
   position: relative;
   height: 585px;
 }
-#assembly {
+#assembly,
+#book-assembly {
   display: block;
   width: 100%;
   height: 100%;
@@ -496,6 +554,22 @@ input[type='checkbox'] {
   border-top: 1px solid var(--color-rule);
   margin: 16px 24px 0;
   padding-top: 20px;
+}
+.playback-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.playback-speed select {
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 1px solid var(--color-rule);
+  border-radius: 4px;
+  padding: 6px 8px;
 }
 .scrubber {
   flex: 1;
@@ -735,11 +809,14 @@ input[type='checkbox'] {
   color: var(--color-accent);
   border-color: var(--color-accent);
 }
-#assembly {
+#assembly,
+#book-assembly {
   touch-action: none;
 }
 #assembly[data-manipulating='true'],
-#assembly[data-manipulating='true'] * {
+#assembly[data-manipulating='true'] *,
+#book-assembly[data-manipulating='true'],
+#book-assembly[data-manipulating='true'] * {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -1036,7 +1113,9 @@ input[type='checkbox'] {
 
 /* Native controls keep their semantics; their complete 3D piece shows focus. */
 #assembly[data-native='true'] .part-label:focus-within,
-#assembly[data-native='true'] :focus-visible {
+#assembly[data-native='true'] :focus-visible,
+#book-assembly[data-native='true'] .part-label:focus-within,
+#book-assembly[data-native='true'] :focus-visible {
   outline: none;
 }
 .packing-list tr[data-complete='true'] {

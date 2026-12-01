@@ -206,6 +206,27 @@
         });
       }
     },
+    // Demo-only hammer for HYLLBJÖRN back fasteners (not a packing-list part).
+    hammer(t) {
+      const zero = t([0, 0, 0]),
+        normal = (n) => t(n).map((v, i) => v - zero[i]);
+      // Wooden handle along +Z.
+      const handleStart = this.faces.length;
+      this.cylinder((p) => t(add(p, [0, 0, 36])), 5, 64);
+      for (const face of this.faces.slice(handleStart)) face.color = 'wood-dark';
+      // Steel head across X at the tip.
+      this.cube((p) => t(add(p, [0, 0, 78])), 36, 14, 16);
+      // Peen / face accents.
+      this.faces.push({
+        points: [t([-18, 0, 78]), t([18, 0, 78])],
+        color: 'ink',
+        stroke: true,
+        weight: 1.2,
+        normal: normal([0, 1, 0]),
+        kind: this.partKind,
+        partIndex: this.partIndex,
+      });
+    },
     disk(t, r, color, normal = null) {
       this.face(
         Array.from({ length: 32 }, (_, i) =>
