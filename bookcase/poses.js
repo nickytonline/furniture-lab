@@ -130,16 +130,19 @@
         const tipX = g.innerFaceX + g.side * g.shaftIn;
         return [tipX - g.side * g.half, g.y, g.z];
       };
-      const drawCamScrew = (center, side, angle, len, half) => {
+      // Full screw while approaching; head-only once seated so the shaft stays
+      // inside the hole (TIGERTASS clips buried metal — proud head remains).
+      const drawCamScrew = (center, side, angle, len, half, headOnly = false) => {
         const t = axialX(center, side, angle);
-        // Threaded shaft (tip half) + larger head on the inner/proud end.
-        this.cylinder(
-          (p) => t([p[0], p[1], p[2] - half * 0.25]),
-          3.2,
-          len * 0.7,
-          null,
-          true,
-        );
+        if (!headOnly) {
+          this.cylinder(
+            (p) => t([p[0], p[1], p[2] - half * 0.25]),
+            3.2,
+            len * 0.7,
+            null,
+            true,
+          );
+        }
         this.cylinder(
           (p) => t([p[0], p[1], p[2] + half - 2]),
           5.2,
@@ -237,8 +240,7 @@
       }
 
       // Cam screws: tray → hole → insert into face → then turn (BILLY step 2 / TIGERTASS).
-      // Once the frame is closed they live inside the joints — stop drawing them
-      // so shafts are not painted over the outer side faces.
+      // After seating, keep drawing the proud head; clip the buried shaft.
       const buryJointHardware = a >= phase.frameClosed;
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
@@ -257,21 +259,22 @@
           insert = smooth(clamp((screwPass - 0.3) / 0.15));
           drive = smooth(clamp((screwPass - 0.48) / 0.4));
         }
-        if (buryJointHardware) continue;
         const atHole = mix(parked, hover, approach);
         const sink = insert * 0.35 + drive * 0.65;
         const center = mix(atHole, home, sink);
         const angle = drive * Math.PI * 4;
+        const headOnly = sink >= 0.999;
         this.partKind = 'camscrew';
         this.partIndex = 11 + i;
-        drawCamScrew(center, g.side, angle, g.len, g.half);
+        drawCamScrew(center, g.side, angle, g.len, g.half, headOnly);
         if (this.labels[11 + i] && approach < 0.85) {
           const anchor = axialX(center, g.side)([0, 0, g.half]);
           this.partCaption(this.labels[11 + i], anchor);
         }
       }
 
-      // Cam locks: only after sides meet the boards — seat in hole, then turn.
+      // Cam locks: seat in hole, then quarter-turn to lock (BILLY / TIGERTASS).
+      // Rotate the body only — slot is local 0 — so locked ≠ unlocked visually.
       for (let i = 0; i < 12; i++) {
         const col = i % 6;
         const row = Math.floor(i / 6);
@@ -293,7 +296,7 @@
         const angle = turn * (Math.PI / 2);
         this.partKind = 'cam';
         this.partIndex = 23 + i;
-        this.cylinder(transform(center, angle, 0), 7.5, camH, angle);
+        this.cylinder(transform(center, angle, 0), 7.5, camH, 0);
         if (this.labels[23 + i] && fit < 0.85) {
           const anchor = transform(center)([0, 0, camH / 2 + 2]);
           this.partCaption(this.labels[23 + i], anchor);

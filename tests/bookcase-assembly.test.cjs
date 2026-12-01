@@ -440,6 +440,14 @@ test('assembled bookcase paints the back behind shelves', () => {
     lastBack < firstShelf,
     'back panel is painted before shelves (behind them)',
   );
+  const lastShelf = kinds.lastIndexOf('shelf');
+  const firstSide = kinds.indexOf('side');
+  const lastSide = kinds.lastIndexOf('side');
+  assert.ok(firstSide >= 0 && lastSide > firstSide, 'both side panels drawn');
+  assert.ok(
+    lastShelf < lastSide,
+    'shelves do not paint over the side panels',
+  );
 });
 
 test('shelf pins seat inside the side panels when fitted', () => {
@@ -531,7 +539,7 @@ test('screwdriver reappears at the next screw instead of returning to the tray',
   );
 });
 
-test('assembled joint hardware is not painted over the outer side faces', () => {
+test('assembled joint hardware keeps proud screw heads without buried shafts', () => {
   const { context } = bootBookcase();
   const app = context.Flatpack.bookcaseApp;
   app.bind();
@@ -541,17 +549,53 @@ test('assembled joint hardware is not painted over the outer side faces', () => 
   app.scene.build();
   app.scene.draw();
   const kinds = app.scene.faces.map((f) => f.kind);
-  assert.ok(!kinds.includes('camscrew'), 'driven cam screws stay inside joints');
+  assert.ok(kinds.includes('camscrew'), 'proud cam-screw heads stay visible');
   assert.ok(!kinds.includes('dowel'), 'dowels stay inside joints when closed');
-  const lastSide = Math.max(
-    kinds.lastIndexOf('side'),
-    ...kinds.map((k, i) => (k === 'side' ? i : -1)),
+  // Head-only: far fewer faces than a full threaded screw (~30+).
+  const screwFaces = app.scene.faces.filter(
+    (f) => f.kind === 'camscrew' && f.partIndex === 11 && !f.stroke,
   );
+  assert.ok(screwFaces.length > 0 && screwFaces.length < 40, 'shaft is clipped');
+  const lastSide = kinds.lastIndexOf('side');
   const firstPin = kinds.indexOf('pin');
   const firstCam = kinds.indexOf('cam');
+  const firstScrew = kinds.indexOf('camscrew');
   assert.ok(lastSide >= 0);
+  if (firstScrew >= 0)
+    assert.ok(lastSide < firstScrew, 'screw heads paint after sides');
   if (firstPin >= 0) assert.ok(lastSide < firstPin, 'pins paint after sides');
   if (firstCam >= 0) assert.ok(lastSide < firstCam, 'cams paint after sides');
+});
+
+test('assembled cams are quarter-turned locked', () => {
+  const { context } = bootBookcase();
+  const app = context.Flatpack.bookcaseApp;
+  app.bind();
+  const phase = context.Flatpack.bookcaseTiming.unitPhase;
+  // Seated but not yet turned (start of first cam pass).
+  const frameSpan = phase.frameClosed - phase.prepared;
+  app.scene.amount = phase.prepared + frameSpan * 0.56;
+  app.scene.build();
+  const unlocked = app.scene.faces.find(
+    (f) => f.kind === 'cam' && f.partIndex === 23 && f.stroke && f.weight === 3,
+  );
+  assert.ok(unlocked, 'unlocked cam has a slot stroke');
+  const u = unlocked.points;
+  const unlockedAlongX = Math.abs(u[0][0] - u[1][0]) > Math.abs(u[0][1] - u[1][1]);
+  // Fully assembled — every cam quarter-turned.
+  app.scene.amount = 1;
+  app.scene.build();
+  const locked = app.scene.faces.find(
+    (f) => f.kind === 'cam' && f.partIndex === 23 && f.stroke && f.weight === 3,
+  );
+  assert.ok(locked, 'locked cam has a slot stroke');
+  const l = locked.points;
+  const lockedAlongX = Math.abs(l[0][0] - l[1][0]) > Math.abs(l[0][1] - l[1][1]);
+  assert.notEqual(
+    unlockedAlongX,
+    lockedAlongX,
+    'quarter-turn rotates the cam slot 90°',
+  );
 });
 
 test('boards seat while sides stay wide so volumes do not phase', () => {
